@@ -1,56 +1,140 @@
-// `new Date("2026-08-05")` parses as UTC midnight but `toLocaleDateString`
-// formats in local time, so every row rendered as the previous day for any user
-// west of UTC. Parsing the components explicitly yields local midnight.
-export const parseLocalDate = (isoDate) => {
+// Date, time and reading formatters.
+//
+// Every time on screen is in the *forecast city's* timezone, never the
+// device's ("Chennai time"). Visual Crossing gives an absolute `…Epoch` in
+// seconds plus the city's `tzoffset` in hours, so a city-local wall clock is
+// the epoch shifted by the offset and read back with the UTC getters. This
+// avoids depending on Intl timeZone support, which varies between Hermes
+// builds. The V2 design uses a 24-hour clock ("17:10").
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const WEEKDAYS_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+const HOUR_MS = 3600 * 1000;
+const pad = (n) => String(n).padStart(2, "0");
+
+const cityClock = (epochMs, tzoffset) => new Date(epochMs + (Number(tzoffset) || 0) * HOUR_MS);
+const hhmm = (d) => `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+
+// "17:10"
+export const formatEpochTime = (epochSeconds, tzoffset) =>
+  typeof epochSeconds === "number" ? hhmm(cityClock(epochSeconds * 1000, tzoffset)) : "—";
+
+// A device timestamp (ms) shown on the city's clock.
+export const formatMsInCity = (ms, tzoffset) =>
+  typeof ms === "number" ? hhmm(cityClock(ms, tzoffset)) : "—";
+
+// "Sunday 15 Nov" for the city's current date.
+export const formatCityDate = (tzoffset, now = Date.now()) => {
+  const d = cityClock(now, tzoffset);
+  return `${WEEKDAYS_LONG[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+};
+
+// "15 Nov 2026, 17:00" — alert issue and expiry.
+export const formatEpochDateTime = (epochSeconds, tzoffset) => {
+  if (typeof epochSeconds !== "number") return "—";
+  const d = cityClock(epochSeconds * 1000, tzoffset);
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${hhmm(d)}`;
+};
+
+// Visual Crossing's day `datetime` is "YYYY-MM-DD", already city-local.
+export const parseDay = (isoDate) => {
   if (typeof isoDate !== "string") return null;
   const [y, m, d] = isoDate.split("-").map(Number);
   if (!y || !m || !d) return null;
-  return new Date(y, m - 1, d);
+  return new Date(Date.UTC(y, m - 1, d));
 };
 
-// "Today" for the first row, otherwise a compact "Wed, Aug 12".
-export const formatRowDate = (isoDate, index) => {
-  const date = parseLocalDate(isoDate);
-  if (!date) return isoDate ?? "";
-  if (index === 0) return "Today";
-  return date.toLocaleDateString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
+// "Mon"
+export const formatWeekdayShort = (isoDate) => {
+  const d = parseDay(isoDate);
+  return d ? WEEKDAYS[d.getUTCDay()] : "";
 };
 
-// The day-detail heading: "Today" or the full weekday name.
-export const formatWeekday = (isoDate, index) => {
-  const date = parseLocalDate(isoDate);
-  if (index === 0) return "Today";
-  if (!date) return isoDate ?? "";
-  return date.toLocaleDateString(undefined, { weekday: "long" });
+// "15 Nov"
+export const formatDayMonth = (isoDate) => {
+  const d = parseDay(isoDate);
+  return d ? `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}` : isoDate ?? "";
 };
 
-// The day-detail subheading: "12 August 2026".
-export const formatLongDate = (isoDate) => {
-  const date = parseLocalDate(isoDate);
-  if (!date) return isoDate ?? "";
-  return date.toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
+// "Mon, 16 Nov"
+export const formatDayTitle = (isoDate) => {
+  const d = parseDay(isoDate);
+  return d ? `${WEEKDAYS[d.getUTCDay()]}, ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}` : isoDate ?? "";
 };
 
-// The API's "HH:MM:SS" is already local to the forecast location, so it is
-// formatted in place rather than via the epoch (which would convert it into the
-// *device's* timezone). Locale formatting means a US user sees "5:47 AM" rather
-// than the raw 24-hour string.
-export const formatClockTime = (timeString) => {
-  if (typeof timeString !== "string") return "--:--";
-  const [hour, minute] = timeString.split(":");
-  const h = Number(hour);
-  if (!Number.isInteger(h) || minute === undefined) return "--:--";
-
-  return new Date(2000, 0, 1, h, Number(minute) || 0).toLocaleTimeString(
-    undefined,
-    { hour: "numeric", minute: "2-digit" }
-  );
+// "06:02" from the day-level "HH:MM:SS" strings (already city-local).
+export const formatClockString = (timeString) => {
+  if (typeof timeString !== "string") return "—";
+  const [h, m] = timeString.split(":");
+  return h != null && m != null ? `${pad(Number(h))}:${pad(Number(m))}` : "—";
 };
+
+// "11 h 39 min". Rounded as a whole first so 11 h 59 m 40 s → "12 h 0 min".
+export const formatDuration = (seconds) => {
+  if (typeof seconds !== "number" || seconds <= 0) return "";
+  const total = Math.round(seconds / 60);
+  return `${Math.floor(total / 60)} h ${total % 60} min`;
+};
+
+// ---- Places ----------------------------------------------------------------
+
+// A GPS lookup comes back as "13.08,80.27" rather than a place name.
+export const isCoordinates = (place) =>
+  typeof place === "string" && /^\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*$/.test(place);
+
+// "Chennai, Tamil Nadu, India" → "Chennai"
+export const shortPlace = (place) => {
+  if (!place) return "";
+  if (isCoordinates(place)) return "Current location";
+  return place.split(",")[0].trim();
+};
+
+// "Chennai, Tamil Nadu, India" → "Tamil Nadu, India"
+export const placeRegion = (place) =>
+  place && !isCoordinates(place) ? place.split(",").slice(1).map((s) => s.trim()).filter(Boolean).join(", ") : "";
+
+// ---- Readings --------------------------------------------------------------
+
+const COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+// Visual Crossing's `winddir` is the bearing the wind blows FROM.
+export const compassPoint = (degrees) =>
+  typeof degrees === "number" ? COMPASS[Math.round((((degrees % 360) + 360) % 360) / 22.5) % 16] : null;
+
+// WHO UV bands, with the advice line the Figma tile uses.
+export const uvBand = (uv) => {
+  if (typeof uv !== "number") return null;
+  if (uv < 3) return "Low · no protection needed";
+  if (uv < 6) return "Moderate · shade at midday";
+  if (uv < 8) return "High · cover up at midday";
+  if (uv < 11) return "Very high · avoid midday sun";
+  return "Extreme · stay in shade";
+};
+
+export const visibilityBand = (km) => {
+  if (typeof km !== "number") return "";
+  if (km >= 10) return "Clear view";
+  if (km >= 4) return "Moderate";
+  if (km >= 1) return "Poor";
+  return "Very poor";
+};
+
+// Pressure tendency over the next three hours of the series.
+export const pressureTrend = (hours, nowEpoch) => {
+  if (!Array.isArray(hours)) return "";
+  const i = hours.findIndex((h) => typeof h.datetimeEpoch === "number" && h.datetimeEpoch >= nowEpoch);
+  if (i < 0) return "";
+  const a = hours[i]?.pressure;
+  const b = hours[i + 3]?.pressure;
+  if (typeof a !== "number" || typeof b !== "number") return "";
+  if (b - a >= 1) return "Rising";
+  if (a - b >= 1) return "Falling";
+  return "Steady";
+};
+
+// Sub-10 mm totals keep one decimal so light drizzle does not read as 0.
+export const rainAmount = (mm) =>
+  typeof mm !== "number" ? null : mm < 10 && !Number.isInteger(mm) ? mm.toFixed(1) : String(Math.round(mm));
+
+export const round = (v) => (typeof v === "number" ? Math.round(v) : null);

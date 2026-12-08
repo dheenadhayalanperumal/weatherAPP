@@ -1,264 +1,345 @@
-import React, { useCallback, useEffect, useRef } from "react";
-import {
-  View,
-  ScrollView,
-  ActivityIndicator,
-  Pressable,
-  RefreshControl,
-  AccessibilityInfo,
-  StyleSheet,
-} from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { View, ScrollView, RefreshControl, AccessibilityInfo, AppState, BackHandler, Pressable, Animated, Easing, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSelector, useDispatch } from "react-redux";
 import AppText from "./AppText";
-import SearchBar from "./SearchBar";
+import Icon from "./Icon";
+import SkyBackground from "./SkyBackground";
 import CurrentWeather from "./CurrentWeather";
 import ContentBox from "./ContentBox";
 import HourDataCollection from "./HourDataCollection";
 import WeeklyData from "./WeeklyData";
-import Sunset from "./Sunset";
+import ConditionsNow from "./ConditionsNow";
 import DayDetail from "./DayDetail";
-import { retryLastQuery } from "../actions/weatherActions";
-import {
-  spacing,
-  radius,
-  type,
-  lineHeight,
-  weight,
-  MIN_TOUCH_TARGET,
-  useThemedStyles,
-  useTheme,
-} from "../theme";
+import AlertDetail from "./AlertDetail";
+import SearchScreen from "./SearchScreen";
+import PlacesScreen from "./PlacesScreen";
+import SettingsScreen from "./SettingsScreen";
+import StateView from "./StateView";
+import BottomNav, { NAV_HEIGHT } from "./BottomNav";
+import { TopFade } from "./Glass";
+import { retryLastQuery, refreshShown, fetchWeatherForCurrentLocation } from "../actions/weatherActions";
+import { formatMsInCity, isCoordinates } from "./dateUtils";
+import { colors, spacing, radius, text, MIN_TOUCH_TARGET } from "../theme";
 
-const formatUpdated = (timestamp) =>
-  new Date(timestamp).toLocaleTimeString(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+const STALE_AFTER_MS = 30 * 60 * 1000;
 
+// A tab's screen. Mounted on its first visit and then kept, so switching back
+// to Home does not rebuild the whole forecast (that work used to stall the
+// transition). Hidden screens stay laid out and are only faded out, so a
+// switch never changes layout; the active one fades and rises in on the
+// native driver.
+const TabScreen = ({ active, children }) => {
+  const [visited, setVisited] = useState(active);
+  // While fading, the screen is drawn once into a GPU texture and that is
+  // faded, instead of redrawing every translucent glass layer each frame.
+  const [fading, setFading] = useState(false);
+  const progress = useRef(new Animated.Value(active ? 1 : 0)).current;
+
+  useEffect(() => {
+    if (active) setVisited(true);
+    progress.stopAnimation();
+    if (active) {
+      progress.setValue(0);
+      setFading(true);
+      Animated.timing(progress, {
+        toValue: 1,
+        duration: 260,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start(() => setFading(false));
+    } else {
+      progress.setValue(0);
+    }
+  }, [active, progress]);
+
+  if (!visited && !active) return null;
+  return (
+    <Animated.View
+      pointerEvents={active ? "auto" : "none"}
+      importantForAccessibility={active ? "auto" : "no-hide-descendants"}
+      accessibilityElementsHidden={!active}
+      renderToHardwareTextureAndroid={fading}
+      style={[
+        StyleSheet.absoluteFill,
+        {
+          opacity: progress,
+          transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }],
+        },
+      ]}
+    >
+      {children}
+    </Animated.View>
+  );
+};
+
+// App shell for the V2 design: one sky behind three tabs (Home, Locations,
+// Settings) under a floating navigation, with Search, Day detail and Alert
+// detail as full-screen modals.
 const Home = () => {
   const dispatch = useDispatch();
   const insets = useSafeAreaInsets();
-  const styles = useThemedStyles(makeStyles);
-  const { colors, ripple } = useTheme();
 
-  // Narrow selectors. Every component previously selected the whole `weather`
-  // slice, and Immer hands back a new slice object on each action, so react-
-  // redux's reference comparison re-rendered all of them on every dispatch.
   const data = useSelector((state) => state.weather.data);
   const loading = useSelector((state) => state.weather.loading);
   const error = useSelector((state) => state.weather.error);
   const refreshing = useSelector((state) => state.weather.refreshing);
   const lastUpdated = useSelector((state) => state.weather.lastUpdated);
+  const locating = useSelector((state) => state.weather.locating);
+  const dataLabel = useSelector((state) => state.weather.dataLabel);
+  // Home belongs to the user's location; a searched or saved city is a visit.
+  const isHere = dataLabel === "your location";
 
-  const handleRetry = useCallback(() => {
-    // Replays the query that actually failed. This was hardcoded to "Chennai",
-    // so retrying a failed search for "Berlin" silently loaded a different city.
-    dispatch(retryLastQuery());
-  }, [dispatch]);
+  const [tab, setTab] = useState("home");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [alertIndex, setAlertIndex] = useState(null);
 
-  const handleRefresh = useCallback(() => {
-    dispatch(retryLastQuery({ refresh: true }));
-  }, [dispatch]);
+  const openSearch = useCallback(() => setSearchOpen(true), []);
+  // Back from search returns to the tab it was opened from; choosing a place
+  // shows its forecast on Home.
+  const closeSearch = useCallback((chosen) => {
+    setSearchOpen(false);
+    if (chosen === true) setTab("home");
+  }, []);
+  const closeAlert = useCallback(() => setAlertIndex(null), []);
+  const showHome = useCallback(() => setTab("home"), []);
+  const backToLocation = useCallback(() => dispatch(fetchWeatherForCurrentLocation()), [dispatch]);
 
-  // `accessibilityLiveRegion` is Android-only, so on iOS a failed search
-  // produced no announcement at all — a VoiceOver user tapped Search and got
-  // silence. `announceForAccessibility` works on both platforms.
+  // Choosing the Home tab always comes back to the user's location.
+  const changeTab = useCallback(
+    (next) => {
+      setTab(next);
+      if (next === "home" && data && !isHere && !loading && !locating) backToLocation();
+    },
+    [data, isHere, loading, locating, backToLocation]
+  );
+
+  // "Try again" replays the query that failed; Refresh reloads the city on screen.
+  const handleRetry = useCallback(() => dispatch(retryLastQuery()), [dispatch]);
+  const handleRefresh = useCallback(() => dispatch(refreshShown()), [dispatch]);
+
+  // A new forecast invalidates an open alert: its index points into the old list.
+  // Keyed on the load, not the object, so naming a located place does not
+  // close an alert the user has just opened.
+  const lastQueryNull = useSelector((state) => state.weather.lastQuery == null);
+  useEffect(() => setAlertIndex(null), [lastUpdated]);
+
+  // Back in the foreground after a while: the "Now" hour and current
+  // conditions are stale, so the forecast on screen is reloaded.
   useEffect(() => {
-    if (error) AccessibilityInfo.announceForAccessibility(error);
-  }, [error]);
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next !== "active" || !data || loading || locating) return;
+      if (typeof lastUpdated === "number" && Date.now() - lastUpdated > STALE_AFTER_MS) handleRefresh();
+    });
+    return () => sub.remove();
+  }, [data, loading, locating, lastUpdated, handleRefresh]);
 
-  // Announces the newly loaded city. The ref skips the first resolved value so
-  // the app does not talk over the user during launch.
+  // Android back on Locations/Settings returns to Home rather than exiting.
+  useEffect(() => {
+    if (tab === "home") return undefined;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setTab("home");
+      return true;
+    });
+    return () => sub.remove();
+  }, [tab]);
+
+  // `accessibilityLiveRegion` is Android-only; this announces on both.
+  // With no forecast the error screen's live region already reads it.
+  useEffect(() => {
+    if (error && data) AccessibilityInfo.announceForAccessibility(error);
+  }, [error, data]);
+
+  // Announces a newly loaded city, skipping the first load at launch.
   const resolved = data?.resolvedAddress ?? data?.address ?? null;
   const previousAddress = useRef(null);
   useEffect(() => {
-    if (
-      resolved &&
-      previousAddress.current &&
-      resolved !== previousAddress.current
-    ) {
-      AccessibilityInfo.announceForAccessibility(
-        `Showing weather for ${resolved}`
-      );
+    const renamed = isCoordinates(previousAddress.current);
+    if (resolved && previousAddress.current && resolved !== previousAddress.current && !renamed) {
+      AccessibilityInfo.announceForAccessibility(`Showing weather for ${resolved}`);
     }
     previousAddress.current = resolved;
   }, [resolved]);
 
-  // An error showing over previously loaded data means what is on screen is no
-  // longer what the user asked for.
-  const isStale = Boolean(error && data);
+  const icon = data?.currentConditions?.icon;
+  // Clears the floating navigation at the bottom of every scroll view.
+  const bottomSpace = insets.bottom + NAV_HEIGHT + spacing.xxxl;
 
-  // The search bar and any already-loaded data stay mounted through both the
-  // loading and error states. Previously each of these was an early `return`
-  // that unmounted <SearchBar />, so a mistyped city left the user with no way
-  // to search again.
-  return (
-    <>
-    <ScrollView
-      style={styles.scroll}
-      contentContainerStyle={[
-        styles.content,
-        { paddingBottom: insets.bottom + spacing.xl },
-      ]}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
-      refreshControl={
-        // Driven by a dedicated flag. `loading && !!data` meant an ordinary
-        // search dropped the pull-to-refresh spinner down from the top, and a
-        // real pull with no data yet showed nothing at all.
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={handleRefresh}
-          tintColor={colors.heading}
-          colors={[colors.card]}
-        />
+  const renderHome = () => {
+    if (!data) {
+      if (error) {
+        return (
+          <StateView
+            icon="alert"
+            title="Weather is taking a break"
+            body={error}
+            primary={{ label: "Try again", onPress: handleRetry, disabled: loading, busy: loading }}
+            secondary={{ label: "Search for a city", onPress: openSearch }}
+            insetTop={insets.top}
+            insetBottom={bottomSpace}
+          />
+        );
       }
-    >
-      <View style={styles.searchRow}>
-        <SearchBar />
+      return (
+        <StateView
+          insetTop={insets.top}
+          insetBottom={bottomSpace}
+          loading
+          title={locating ? "Finding your location" : "Finding the forecast"}
+          body={locating ? "Looking up the weather where you are…" : "Fetching the latest conditions…"}
+        />
+      );
+    }
+
+    return (
+      <ScrollView
+        contentContainerStyle={{ paddingTop: insets.top, paddingBottom: bottomSpace }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={colors.textPrimary}
+            colors={[colors.onAccent]}
+            progressBackgroundColor={colors.accent}
+            progressViewOffset={insets.top}
+          />
+        }
+      >
+        <CurrentWeather onRefresh={handleRefresh} onOpenSearch={openSearch} onOpenAlert={setAlertIndex} />
+
+        <View style={styles.sections}>
+          {!isHere ? (
+            <Pressable
+              onPress={backToLocation}
+              disabled={loading || locating}
+              accessibilityRole="button"
+              accessibilityLabel="Back to your location"
+              accessibilityHint="Shows the weather where you are now"
+              style={({ pressed }) => [styles.herePill, pressed && styles.pressed]}
+            >
+              <Icon name="location" size={18} color={colors.onAccent} />
+              <AppText style={styles.herePillText}>
+                {locating ? "Finding your location…" : "Back to your location"}
+              </AppText>
+            </Pressable>
+          ) : null}
+
+          {/* E10 · Forecast out of date — a failed refresh over shown data. */}
+          {error ? (
+            <View style={styles.stale}>
+              <Icon name="alert" size={18} color={colors.warning} />
+              <View style={styles.staleText} accessible>
+                <AppText style={styles.staleTitle}>
+                  {lastQueryNull
+                    ? "Couldn’t find your location"
+                    : `Forecast out of date · from ${formatMsInCity(lastUpdated, data.tzoffset)}`}
+                </AppText>
+                <AppText style={styles.staleBody}>{error}</AppText>
+              </View>
+              <Pressable
+                onPress={handleRetry}
+                disabled={loading}
+                accessibilityRole="button"
+                accessibilityLabel="Try again"
+                style={({ pressed }) => [styles.staleButton, pressed && styles.pressed]}
+              >
+                <AppText style={styles.staleButtonText}>Retry</AppText>
+              </Pressable>
+            </View>
+          ) : null}
+
+          <ContentBox />
+          <HourDataCollection />
+          <WeeklyData />
+          <ConditionsNow />
+          <AppText style={styles.attribution}>
+            Weather data: Visual Crossing · times in the city’s local time
+          </AppText>
+        </View>
+      </ScrollView>
+    );
+  };
+
+  // Rebuilt only when what it shows changes, so switching tabs re-renders the
+  // navigation alone, not the whole forecast.
+  const homeContent = useMemo(
+    renderHome,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data, error, loading, locating, refreshing, lastUpdated, isHere, lastQueryNull, insets.top, bottomSpace]
+  );
+
+  return (
+    <View style={styles.root}>
+      <SkyBackground icon={icon} />
+
+      <View
+        style={styles.fill}
+        importantForAccessibility={searchOpen ? "no-hide-descendants" : "auto"}
+        accessibilityElementsHidden={searchOpen}
+      >
+      <TabScreen active={tab === "home"}>{homeContent}</TabScreen>
+      <TabScreen active={tab === "places"}>
+        <PlacesScreen onOpenSearch={openSearch} onShowHome={showHome} bottomInset={bottomSpace} />
+      </TabScreen>
+      <TabScreen active={tab === "settings"}>
+        <SettingsScreen bottomInset={bottomSpace} />
+      </TabScreen>
+
+      <TopFade height={insets.top + spacing.lg} />
+
+      <BottomNav tab={tab} onChange={changeTab} bottomInset={insets.bottom} />
       </View>
 
-      {error ? (
-        <View style={styles.notice} accessibilityLiveRegion="polite">
-          <AppText style={styles.errorText}>{error}</AppText>
-          <Pressable
-            onPress={handleRetry}
-            disabled={loading}
-            accessibilityRole="button"
-            accessibilityLabel="Retry"
-            accessibilityState={{ disabled: loading, busy: loading }}
-            android_ripple={ripple}
-            style={({ pressed }) => [
-              styles.retry,
-              pressed && styles.pressed,
-              loading && styles.retryDisabled,
-            ]}
-          >
-            <AppText style={styles.retryText}>Retry</AppText>
-          </Pressable>
-        </View>
-      ) : null}
-
-      {loading && !data ? (
-        <View
-          style={styles.notice}
-          accessible
-          accessibilityRole="progressbar"
-          accessibilityLabel="Loading weather"
-        >
-          <ActivityIndicator size="large" color={colors.card} />
-        </View>
-      ) : null}
-
-      {/* Before this, a user who had not yet searched — or whose first load
-          failed and was then dismissed — faced a search box on an empty blue
-          field with nothing telling them what to do next. */}
-      {!data && !loading && !error ? (
-        <View style={styles.notice}>
-          <AppText style={styles.emptyTitle} accessibilityRole="header">
-            No forecast yet
-          </AppText>
-          <AppText style={styles.emptyBody}>
-            Search for a city, or use your current location, to see the weather.
-          </AppText>
-        </View>
-      ) : null}
-
-      {data ? (
-        <View>
-          {isStale ? (
-            <AppText style={styles.staleLabel}>
-              Showing the last result
-              {lastUpdated ? `, from ${formatUpdated(lastUpdated)}` : ""}
-            </AppText>
-          ) : null}
-          {/* Dimming is a supporting hint only — the label above carries the
-              meaning, so staleness is not signalled by appearance alone. */}
-          <View style={isStale ? styles.stale : null}>
-            <CurrentWeather />
-            <ContentBox />
-            <Sunset />
-            <HourDataCollection />
-            <WeeklyData />
-          </View>
-        </View>
-      ) : null}
-    </ScrollView>
-
-    {/* Sibling of the ScrollView rather than a child: it renders as a native
-        modal, and nesting it inside a scroll container confuses the scroll
-        view's content measurement. */}
-    <DayDetail />
-    </>
+      {/* Search is an in-app overlay (the keyboard does not open inside a
+          native Modal on some Android skins); the detail screens are modals,
+          kept as siblings of the scroll views. */}
+      <SearchScreen visible={searchOpen} onClose={closeSearch} skyIcon={icon} />
+      <AlertDetail index={alertIndex} onClose={closeAlert} />
+      <DayDetail />
+    </View>
   );
 };
 
 export default Home;
 
-const makeStyles = ({ colors }) =>
-  StyleSheet.create({
-    scroll: {
-      flex: 1,
-    },
-    content: {
-      // No `alignItems: "center"` — it made the container shrink-to-fit, which
-      // broke the `width: "100%"` used by the cards.
-      flexGrow: 1,
-    },
-    searchRow: {
-      paddingHorizontal: spacing.lg,
-      paddingTop: spacing.md,
-    },
-    notice: {
-      alignItems: "center",
-      justifyContent: "center",
-      paddingHorizontal: spacing.xl,
-      paddingVertical: spacing.xl,
-      gap: spacing.md,
-    },
-    errorText: {
-      color: colors.error,
-      fontSize: type.label,
-      lineHeight: lineHeight.label,
-      textAlign: "center",
-    },
-    emptyTitle: {
-      color: colors.heading,
-      fontSize: type.title,
-      lineHeight: lineHeight.title,
-      fontWeight: weight.bold,
-    },
-    emptyBody: {
-      color: colors.heading,
-      fontSize: type.label,
-      lineHeight: lineHeight.label,
-      textAlign: "center",
-    },
-    stale: { opacity: 0.65 },
-    staleLabel: {
-      color: colors.heading,
-      fontSize: type.caption,
-      lineHeight: lineHeight.caption,
-      fontStyle: "italic",
-      textAlign: "center",
-      paddingHorizontal: spacing.lg,
-      paddingTop: spacing.md,
-    },
-    retry: {
-      minHeight: MIN_TOUCH_TARGET,
-      justifyContent: "center",
-      paddingHorizontal: spacing.xl,
-      backgroundColor: colors.card,
-      borderRadius: radius.sm,
-      overflow: "hidden",
-    },
-    pressed: { opacity: 0.75 },
-    retryDisabled: { backgroundColor: colors.cardDisabled },
-    retryText: {
-      color: colors.onCard,
-      fontSize: type.label,
-      lineHeight: lineHeight.label,
-      fontWeight: weight.medium,
-    },
-  });
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.canvas },
+  fill: { flex: 1 },
+  sections: { paddingHorizontal: spacing.page, paddingTop: spacing.xxl, gap: spacing.xxxl },
+  stale: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.warningFill,
+    borderWidth: 1,
+    borderColor: "rgba(255, 200, 97, 0.35)",
+  },
+  staleText: { flex: 1 },
+  staleTitle: { ...text.label, color: colors.warning },
+  staleBody: { ...text.caption, color: colors.textPrimary },
+  staleButton: {
+    minHeight: MIN_TOUCH_TARGET,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.glassFillStrong,
+  },
+  staleButtonText: { ...text.label, color: colors.textPrimary },
+  pressed: { opacity: 0.7 },
+  attribution: { ...text.caption, color: colors.textSecondary },
+  herePill: {
+    alignSelf: "flex-start",
+    minHeight: MIN_TOUCH_TARGET,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
+    backgroundColor: colors.accent,
+    marginBottom: -spacing.lg,
+  },
+  herePillText: { ...text.label, fontSize: 14, color: colors.onAccent },
+});

@@ -4,6 +4,7 @@ import {
   fetchWeatherSuccess,
   fetchWeatherFailure,
   locateStart,
+  nameLocatedPlace,
 } from '../reducers/weatherReducer';
 
 const BASE_URL =
@@ -14,10 +15,6 @@ const BASE_URL =
 // extract it from the APK/IPA. The only real fix is a server-side proxy that
 // holds the key and exposes an unauthenticated endpoint to the app.
 const API_KEY = process.env.EXPO_PUBLIC_WEATHER_API_KEY;
-
-// Shown on first launch, and used as the retry target before any search has
-// been made. Exported so App.js and the retry path cannot drift apart.
-export const DEFAULT_CITY = 'Chennai';
 
 const REQUEST_TIMEOUT_MS = 10000;
 
@@ -111,12 +108,13 @@ const requestWeather = (query, label, { refresh = false } = {}) => async (
   const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
+    // Always metric (°C, km/h, km, hPa); display units convert at format time.
     // `query` must be encoded: city names contain spaces, commas and periods
     // ("Washington, D.C."), and an unencoded `?` or `&` would let user input
     // inject query parameters into the upstream request.
     const url =
       `${BASE_URL}/${encodeURIComponent(query)}` +
-      `?unitGroup=uk&key=${encodeURIComponent(API_KEY)}`;
+      `?unitGroup=metric&key=${encodeURIComponent(API_KEY)}`;
 
     const response = await fetch(url, { signal: controller.signal });
 
@@ -199,8 +197,10 @@ export const retryLastQuery = ({ refresh = false } = {}) => {
   return async (dispatch, getState) => {
     const { lastQuery, lastLabel } = getState().weather;
 
+    // Nothing has loaded yet: the launch lookup is the user's location, so
+    // that is what "Try again" retries.
     if (!lastQuery) {
-      await dispatch(fetchWeatherData(DEFAULT_CITY));
+      await dispatch(fetchWeatherForCurrentLocation());
       return;
     }
 
@@ -210,14 +210,49 @@ export const retryLastQuery = ({ refresh = false } = {}) => {
   };
 };
 
+// Reloads the forecast currently on screen (Refresh button, pull-to-refresh),
+// not a later search that failed. Falls back to the last query before any
+// forecast has loaded.
+export const refreshShown = () => {
+  return async (dispatch, getState) => {
+    const { dataQuery, dataLabel } = getState().weather;
+    if (!dataQuery) {
+      await dispatch(retryLastQuery({ refresh: true }));
+      return;
+    }
+    await dispatch(requestWeather(dataQuery, dataLabel || `"${dataQuery}"`, { refresh: true }));
+  };
+};
+
+// Opens a saved place, replaying the query it was saved from.
+export const openPlace = (place) => {
+  return async (dispatch) => {
+    // Labelled by its address, never "your location": a saved spot is not
+    // where the user is now, and Home must still offer the way back.
+    await dispatch(requestWeather(place.query, `"${place.address}"`));
+  };
+};
+
 // `getCurrentPositionAsync` has no timeout of its own and can sit unresolved
 // indefinitely where there is no signal, so it is raced against the clock.
 const withTimeout = (promise, ms, message) => {
   let timeoutId;
   const timeout = new Promise((_, reject) => {
-    timeoutId = setTimeout(() => reject(new Error(message)), ms);
+    timeoutId = setTimeout(() => reject(new UserFacingError(message)), ms);
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timeoutId));
+};
+
+// "Chennai, Tamil Nadu, India" from an expo-location geocode result. The city
+// falls back to the district or sub-region where the geocoder has no city
+// (rural fixes), and repeated parts are dropped.
+const placeNameFrom = (g) => {
+  if (!g) return null;
+  const parts = [g.city || g.district || g.subregion, g.region, g.country]
+    .map((p) => (typeof p === 'string' ? p.trim() : ''))
+    .filter(Boolean);
+  const unique = parts.filter((p, i) => parts.indexOf(p) === i);
+  return unique.length ? unique.join(', ') : null;
 };
 
 export const fetchWeatherForCurrentLocation = () => {
@@ -226,6 +261,11 @@ export const fetchWeatherForCurrentLocation = () => {
     // otherwise that search could resolve mid-GPS-fix and replace the result
     // the user just switched away from, or overwrite a permission error.
     invalidateInFlight();
+    // Every later user action (a search, a place, another lookup) bumps the
+    // request id; after each await this lookup steps aside if it has been
+    // superseded, rather than replacing that newer result or erroring over it.
+    let myId = latestRequestId;
+    const superseded = () => latestRequestId !== myId;
     dispatch(locateStart());
 
     try {
@@ -233,6 +273,7 @@ export const fetchWeatherForCurrentLocation = () => {
       // device level, the permission dialog grants a permission that still
       // cannot produce a fix, which reads to the user as a broken button.
       const servicesEnabled = await Location.hasServicesEnabledAsync();
+      if (superseded()) return;
       if (!servicesEnabled) {
         dispatch(
           fetchWeatherFailure(
@@ -247,6 +288,7 @@ export const fetchWeatherForCurrentLocation = () => {
       // use case at Play Store review.
       const { status, canAskAgain } =
         await Location.requestForegroundPermissionsAsync();
+      if (superseded()) return;
 
       if (status !== 'granted') {
         dispatch(
@@ -264,6 +306,7 @@ export const fetchWeatherForCurrentLocation = () => {
       let position = await Location.getLastKnownPositionAsync({
         maxAge: LOCATION_MAX_AGE_MS,
       });
+      if (superseded()) return;
 
       if (!position) {
         position = await withTimeout(
@@ -276,6 +319,7 @@ export const fetchWeatherForCurrentLocation = () => {
           LOCATION_TIMEOUT_MS,
           'Timed out finding your location. Try again, or search by city name.'
         );
+        if (superseded()) return;
       }
 
       const { latitude, longitude } = position?.coords ?? {};
@@ -289,12 +333,28 @@ export const fetchWeatherForCurrentLocation = () => {
       }
 
       const query = `${roundCoord(latitude)},${roundCoord(longitude)}`;
-      await dispatch(requestWeather(query, 'your location'));
+      // The name lookup runs alongside the forecast request; a failure or a
+      // slow geocoder just leaves the coordinates' generic label in place.
+      const naming = withTimeout(
+        Location.reverseGeocodeAsync({ latitude, longitude }),
+        LOCATION_TIMEOUT_MS,
+        'Timed out naming your location.'
+      ).catch(() => null);
+      // requestWeather takes the next request id synchronously as it starts;
+      // adopt it, so only a later action counts as superseding this lookup.
+      const forecast = dispatch(requestWeather(query, 'your location'));
+      myId = latestRequestId;
+      await forecast;
+      const name = placeNameFrom((await naming)?.[0]);
+      if (name && !superseded()) dispatch(nameLocatedPlace({ query, name }));
     } catch (error) {
+      if (superseded()) return;
+      // Native expo-location errors are internal; only our own copy is shown.
       dispatch(
         fetchWeatherFailure(
-          error.message ||
-            'Could not get your location. Try again, or search by city name.'
+          error instanceof UserFacingError
+            ? error.message
+            : 'Could not get your location. Try again, or search by city name.'
         )
       );
     }

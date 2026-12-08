@@ -1,184 +1,201 @@
 import React from "react";
-import { View, Image, StyleSheet } from "react-native";
-import { useSelector } from "react-redux";
+import { View, Pressable, ActivityIndicator, StyleSheet, Alert } from "react-native";
+import { useSelector, useDispatch } from "react-redux";
 import AppText from "./AppText";
-import { weatherIcon } from "./weatherIcons";
-import {
-  spacing,
-  radius,
-  size,
-  type,
-  lineHeight,
-  weight,
-  useThemedStyles,
-} from "../theme";
+import Icon from "./Icon";
+import { GlassCard, GlassIconButton } from "./Glass";
+import WeatherIcon from "./WeatherIcon";
+import { useUnits } from "./units";
+import { toggleSavedPlace } from "../reducers/weatherReducer";
+import { formatCityDate, formatMsInCity, shortPlace, placeRegion } from "./dateUtils";
+import { colors, spacing, radius, text, MIN_TOUCH_TARGET } from "../theme";
 
-const formatTemp = (value) => (value == null ? "—" : `${value}°C`);
+const samePlace = (a, b) => typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase();
 
-const CurrentWeather = () => {
+// Figma S02 top: "Location and actions", "Current conditions" and
+// "Alert status".
+const MAX_SAVED_PLACES = 10;
+
+const CurrentWeather = ({ onRefresh, onOpenSearch, onOpenAlert }) => {
+  const dispatch = useDispatch();
   const data = useSelector((state) => state.weather.data);
-  const styles = useThemedStyles(makeStyles);
+  const loading = useSelector((state) => state.weather.loading);
+  const locating = useSelector((state) => state.weather.locating);
+  const lastUpdated = useSelector((state) => state.weather.lastUpdated);
+  const dataLabel = useSelector((state) => state.weather.dataLabel);
+  const places = useSelector((state) => state.weather.places);
+  const u = useUnits();
 
-  // Guards the paths actually dereferenced below. The old `if (!data)` check
-  // passed for any 200 response with a partial body, then threw on
-  // `data.currentConditions.icon` and white-screened the app.
   const current = data?.currentConditions;
-  const today = data?.days?.[0];
   if (!current) return null;
 
-  // `address` is the raw string the API was queried with — so it showed the
-  // user's own lowercase typing ("chennai"), and after a current-location
-  // lookup it would have shown bare coordinates ("13.08,80.27").
-  // `resolvedAddress` is the place the service actually matched.
+  const today = data.days?.[0];
+  const tz = data.tzoffset;
   const place = data.resolvedAddress || data.address || "";
-  // "Chennai, Tamil Nadu, India" does not fit the half-width column, so the
-  // locality leads and the full string goes to the screen reader.
-  const shortPlace = place.split(",")[0].trim() || place;
-
-  const cardLabel = [
-    place ? `Weather in ${place}` : "Current weather",
-    current.conditions,
-    `${formatTemp(current.temp)}`,
-    `feels like ${formatTemp(current.feelslike)}`,
-    current.precipprob ? `${current.precipprob} percent chance of rain` : null,
-    today ? `low ${formatTemp(today.tempmin)}, high ${formatTemp(today.tempmax)}` : null,
-  ]
-    .filter(Boolean)
-    .join(", ");
+  const name = shortPlace(place);
+  const region = placeRegion(place);
+  const isHere = dataLabel === "your location";
+  const saved = places.some((p) => samePlace(p.address, place));
+  const busy = loading || locating;
+  const alerts = Array.isArray(data.alerts) ? data.alerts : [];
+  const updated = formatMsInCity(lastUpdated, tz);
 
   return (
     <View style={styles.container}>
-      {/* Grouped into a single accessibility node. Every other card already
-          composes one label; this one exposed six separate stops, and the
-          all-caps "FEELS LIKE" was read out letter by letter by VoiceOver. */}
-      <View style={styles.card} accessible accessibilityLabel={cardLabel}>
-        <View style={styles.inner}>
-          <View style={styles.column}>
-            <Image
-              source={weatherIcon(current.icon)}
-              style={styles.image}
-              accessibilityElementsHidden
-              importantForAccessibility="no"
-            />
-            <AppText style={styles.conditions} numberOfLines={2}>
-              {current.conditions}
+      {/* Location and actions */}
+      <View style={styles.topRow}>
+        <Pressable
+          onPress={onOpenSearch}
+          accessibilityRole="button"
+          accessibilityLabel={`${isHere ? "Your location" : place}. Find another city`}
+          style={({ pressed }) => [styles.place, pressed && styles.pressed]}
+        >
+          <View style={styles.nameRow}>
+            {isHere ? <Icon name="location" size={20} color={colors.textPrimary} /> : null}
+            <AppText style={styles.name} numberOfLines={1}>
+              {name}
             </AppText>
-            {current.precipprob ? (
-              <AppText style={styles.precip}>
-                {current.precipprob}% chance of rain
-              </AppText>
-            ) : null}
           </View>
+          {region ? (
+            <AppText style={styles.region} numberOfLines={1}>
+              {region}
+            </AppText>
+          ) : null}
+        </Pressable>
+        <View style={styles.actions}>
+          <GlassIconButton
+            icon="bookmark"
+            filled={saved}
+            label="Save to your places"
+            toggled={saved}
+            onPress={() => {
+              if (!saved && places.length >= MAX_SAVED_PLACES) {
+                Alert.alert("Your places are full", "Remove a city from Your places to save this one.");
+                return;
+              }
+              dispatch(toggleSavedPlace());
+            }}
+          />
+          <GlassIconButton label="Refresh weather" onPress={onRefresh} disabled={busy}>
+            {busy ? (
+              <ActivityIndicator size="small" color={colors.textPrimary} />
+            ) : (
+              <Icon name="refresh" size={22} color={colors.textPrimary} />
+            )}
+          </GlassIconButton>
+        </View>
+      </View>
 
-          <View style={styles.column}>
-            <AppText style={styles.address} numberOfLines={1} ellipsizeMode="tail">
-              {shortPlace}
-            </AppText>
-            <AppText style={styles.temp} maxFontSizeMultiplier={1.2}>
-              {formatTemp(current.temp)}
-            </AppText>
-            <AppText style={styles.label}>FEELS LIKE</AppText>
-            <AppText style={styles.feelsLike}>{formatTemp(current.feelslike)}</AppText>
-          </View>
+      <AppText style={styles.dateLine}>
+        {formatCityDate(tz, Math.max(Date.now(), lastUpdated ?? 0))} · Updated {updated}
+      </AppText>
+
+      {/* Current conditions */}
+      <View style={styles.conditions}>
+        <View
+          style={styles.tempBlock}
+          accessible
+          accessibilityLabel={`${u.temp(current.temp)}, feels like ${u.temp(current.feelslike)}`}
+        >
+          <AppText style={styles.temp} maxFontSizeMultiplier={1} numberOfLines={1} adjustsFontSizeToFit>
+            {u.temp(current.temp)}
+          </AppText>
+          <AppText style={styles.feels}>Feels like {u.temp(current.feelslike)}</AppText>
         </View>
 
-        {today ? (
-          <View style={styles.minMaxRow}>
-            <AppText style={styles.minMax}>Min {formatTemp(today.tempmin)}</AppText>
-            <AppText style={styles.minMax}>Max {formatTemp(today.tempmax)}</AppText>
-          </View>
-        ) : null}
+        <GlassCard
+          style={styles.conditionCard}
+          accessible
+          accessibilityLabel={`${current.conditions}${
+            today ? `, high ${u.temp(today.tempmax)}, low ${u.temp(today.tempmin)}` : ""
+          }`}
+        >
+          <WeatherIcon icon={current.icon} style={styles.conditionIcon} />
+          <AppText style={styles.conditionText} numberOfLines={2}>
+            {current.conditions}
+          </AppText>
+          {today ? (
+            <View style={styles.chips}>
+              <View style={styles.chip}>
+                <AppText style={styles.chipText}>↑ {u.temp(today.tempmax)}</AppText>
+              </View>
+              <View style={styles.chip}>
+                <AppText style={styles.chipText}>↓ {u.temp(today.tempmin)}</AppText>
+              </View>
+            </View>
+          ) : null}
+        </GlassCard>
       </View>
+
+      {/* Alert status. Visual Crossing only carries official alerts for some
+          regions, so the "none" line says what was checked rather than
+          promising the area is clear. */}
+      {alerts.length > 0 ? (
+        <Pressable
+          onPress={() => onOpenAlert(0)}
+          accessibilityRole="button"
+          accessibilityLabel={`Weather alert: ${alerts[0].event || alerts[0].headline || "Official warning"}${
+            alerts.length > 1 ? `, and ${alerts.length - 1} more` : ""
+          }`}
+          accessibilityHint="Opens the alert details"
+          style={({ pressed }) => [styles.alert, pressed && styles.pressed]}
+        >
+          <Icon name="alert" size={18} color={colors.warning} />
+          <AppText style={styles.alertText} numberOfLines={1}>
+            {alerts[0].event || alerts[0].headline || "Weather alert"}
+            {alerts.length > 1 ? ` · +${alerts.length - 1} more` : ""}
+          </AppText>
+          <Icon name="chevronRight" size={16} color={colors.warning} />
+        </Pressable>
+      ) : (
+        <View style={styles.status} accessible>
+          <Icon name="shield" size={16} color={colors.textSecondary} />
+          <AppText style={styles.statusText}>No alerts from the provider · checked {updated}</AppText>
+        </View>
+      )}
     </View>
   );
 };
 
 export default CurrentWeather;
 
-const makeStyles = ({ colors, cardShadow }) =>
-  StyleSheet.create({
-    container: {
-      paddingHorizontal: spacing.lg,
-    },
-    card: {
-      // `minHeight` rather than a fixed 210 so the card grows instead of clipping
-      // when the OS font size is increased.
-      minHeight: size.heroCard,
-      alignSelf: "stretch",
-      backgroundColor: colors.card,
-      borderRadius: radius.md,
-      marginTop: spacing.lg,
-      justifyContent: "space-evenly",
-      paddingVertical: spacing.lg,
-      ...cardShadow,
-    },
-    inner: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-evenly",
-    },
-    column: {
-      flex: 1,
-      alignItems: "center",
-      justifyContent: "center",
-      gap: spacing.xs,
-      paddingHorizontal: spacing.sm,
-    },
-    image: {
-      width: size.iconLg,
-      height: size.iconLg,
-      resizeMode: "contain",
-    },
-    conditions: {
-      fontSize: type.title,
-      lineHeight: lineHeight.title,
-      fontWeight: weight.bold,
-      color: colors.onCard,
-      textAlign: "center",
-    },
-    precip: {
-      fontSize: type.caption, // was 8px, below the practical legibility floor
-      lineHeight: lineHeight.caption,
-      fontWeight: weight.regular,
-      color: colors.onCardAccent,
-      textAlign: "center",
-    },
-    address: {
-      fontSize: type.heading,
-      lineHeight: lineHeight.heading,
-      fontWeight: weight.medium, // was the invalid "medium" string
-      color: colors.onCard,
-      textAlign: "center",
-    },
-    temp: {
-      fontSize: type.temp,
-      fontWeight: weight.bold,
-      color: colors.onCard,
-    },
-    label: {
-      fontSize: type.label,
-      lineHeight: lineHeight.label,
-      fontWeight: weight.medium,
-      color: colors.onCardMuted,
-    },
-    feelsLike: {
-      fontSize: type.body,
-      lineHeight: lineHeight.body,
-      fontWeight: weight.medium,
-      color: colors.onCard,
-    },
-    minMaxRow: {
-      flexDirection: "row",
-      // was `alignItems: "left"`, not a valid flexbox value and silently ignored
-      alignItems: "center",
-      justifyContent: "space-between",
-      paddingHorizontal: spacing.xl,
-      paddingTop: spacing.md,
-    },
-    minMax: {
-      fontSize: type.caption,
-      lineHeight: lineHeight.caption,
-      fontWeight: weight.medium,
-      color: colors.onCard,
-    },
-  });
+const styles = StyleSheet.create({
+  container: { paddingHorizontal: spacing.page, gap: spacing.lg },
+  topRow: { flexDirection: "row", alignItems: "flex-start", gap: spacing.md, paddingTop: spacing.lg },
+  place: { flex: 1, minHeight: 48, justifyContent: "center" },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: spacing.xs + 2 },
+  name: { ...text.title, color: colors.textPrimary, flexShrink: 1 },
+  region: { ...text.caption, color: colors.textSecondary },
+  actions: { flexDirection: "row", gap: spacing.md },
+  pressed: { opacity: 0.7 },
+  dateLine: { ...text.label, fontWeight: "400", color: colors.textSecondary, marginTop: spacing.sm },
+  conditions: { flexDirection: "row", alignItems: "flex-start", gap: spacing.md, marginTop: -spacing.xs },
+  tempBlock: { flex: 1 },
+  temp: { ...text.tempHero, color: colors.textPrimary },
+  feels: { ...text.body, color: colors.textSecondary, marginTop: spacing.sm },
+  conditionCard: { minWidth: 132, maxWidth: "45%", gap: spacing.sm, padding: spacing.md },
+  conditionIcon: { width: 28, height: 28, resizeMode: "contain" },
+  conditionText: { ...text.label, color: colors.textPrimary },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs + 2 },
+  chip: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.pill,
+    backgroundColor: colors.glassFillStrong,
+  },
+  chipText: { ...text.caption, fontWeight: "500", color: colors.textPrimary },
+  status: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  statusText: { ...text.caption, color: colors.textSecondary, flexShrink: 1 },
+  alert: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    minHeight: MIN_TOUCH_TARGET,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    backgroundColor: colors.warningFill,
+    borderWidth: 1,
+    borderColor: "rgba(255, 200, 97, 0.35)",
+  },
+  alertText: { ...text.label, color: colors.warning, flex: 1 },
+});

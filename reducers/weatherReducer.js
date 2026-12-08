@@ -1,5 +1,20 @@
 import { createSlice } from '@reduxjs/toolkit';
 
+const MAX_PLACES = 10;
+
+// The glance a saved-place card shows, taken from a successful forecast.
+const snapshotOf = (data, at) => ({
+  temp: data.currentConditions?.temp ?? null,
+  icon: data.currentConditions?.icon ?? null,
+  conditions: data.currentConditions?.conditions ?? null,
+  tempmax: data.days?.[0]?.tempmax ?? null,
+  tempmin: data.days?.[0]?.tempmin ?? null,
+  tzoffset: data.tzoffset ?? 0,
+  updated: at,
+});
+
+const samePlace = (a, b) => typeof a === 'string' && typeof b === 'string' && a.toLowerCase() === b.toLowerCase();
+
 const weatherSlice = createSlice({
   name: 'weather',
   initialState: {
@@ -28,6 +43,22 @@ const weatherSlice = createSlice({
     // a different city can close a screen that is now showing another place's
     // Wednesday.
     selectedDay: null,
+    // The query and label behind the forecast currently on screen. Unlike
+    // `lastQuery`, these do not move when a later search fails, so Refresh
+    // reloads the city the user is looking at.
+    dataQuery: null,
+    dataLabel: null,
+    // Saved places (Figma "Your places"), newest first: { address, snapshot }.
+    // Held for this session only — persisting them needs a storage module in
+    // the native build.
+    places: [],
+    // Display units. The API is always queried in metric; conversion happens
+    // at format time.
+    units: { temp: 'C', wind: 'kmh' },
+    // Reverse-geocoded names for coordinate queries ("13.08,80.27" →
+    // "Chennai, Tamil Nadu, India"), applied whenever that query loads again
+    // so a refresh or a saved location keeps its name.
+    placeNames: {},
   },
   reducers: {
     fetchWeatherStart: (state, action) => {
@@ -48,10 +79,18 @@ const weatherSlice = createSlice({
       state.refreshing = false;
       state.error = null;
       state.data = action.payload;
+      const knownName = state.placeNames[state.lastQuery];
+      if (knownName && state.data) state.data.resolvedAddress = knownName;
       state.lastUpdated = Date.now();
       // A new forecast invalidates any open day screen — its index would point
       // at a different city's day.
       state.selectedDay = null;
+      state.dataQuery = state.lastQuery;
+      state.dataLabel = state.lastLabel;
+      // Refreshes the card of a saved place whenever that place loads.
+      const address = action.payload?.resolvedAddress;
+      const saved = state.places.find((p) => samePlace(p.address, address));
+      if (saved) saved.snapshot = snapshotOf(action.payload, state.lastUpdated);
     },
     fetchWeatherFailure: (state, action) => {
       state.loading = false;
@@ -61,15 +100,59 @@ const weatherSlice = createSlice({
       // `data` and `lastUpdated` are left alone: the previous city stays on
       // screen, and Home marks it as stale rather than pretending it is fresh.
     },
+    // Saves or unsaves the place currently on screen.
+    toggleSavedPlace: (state) => {
+      const address = state.data?.resolvedAddress;
+      if (!address) return;
+      const index = state.places.findIndex((p) => samePlace(p.address, address));
+      if (index >= 0) {
+        state.places.splice(index, 1);
+      } else if (state.places.length < MAX_PLACES) {
+        state.places.unshift({
+          address,
+          query: state.dataQuery ?? address,
+          label: state.dataLabel ?? null,
+          snapshot: snapshotOf(state.data, state.lastUpdated),
+        });
+      }
+    },
+    removePlace: (state, action) => {
+      state.places = state.places.filter((p) => !samePlace(p.address, action.payload));
+    },
+    setUnits: (state, action) => {
+      state.units = { ...state.units, ...action.payload };
+    },
     selectDay: (state, action) => {
       state.selectedDay = action.payload;
     },
     clearSelectedDay: (state) => {
       state.selectedDay = null;
     },
+    // Replaces the bare "13.08,80.27" that Visual Crossing returns for a
+    // coordinate lookup with the reverse-geocoded place name, so every screen
+    // (and a saved place) reads "Chennai, Tamil Nadu, India". Ignored if the
+    // user has moved on to another forecast in the meantime.
+    nameLocatedPlace: (state, action) => {
+      const { query, name } = action.payload ?? {};
+      if (!name || !query) return;
+      state.placeNames[query] = name;
+      // A place bookmarked before the name arrived is renamed with it.
+      state.places.forEach((p) => {
+        if (p.query === query) p.address = name;
+      });
+      if (!state.data || state.dataQuery !== query) return;
+      state.data.resolvedAddress = name;
+    },
     locateStart: (state) => {
       state.locating = true;
       state.error = null;
+      // A cancelled request never reports back, so its spinners stop here.
+      state.loading = false;
+      state.refreshing = false;
+      // The last attempt is now a location lookup, so "Try again" retries it
+      // rather than reloading whichever city happened to be searched before.
+      state.lastQuery = null;
+      state.lastLabel = null;
     },
     // Used by the error boundary. A render crash is caused by the payload
     // currently in the store, so recovering means dropping that payload —
@@ -92,8 +175,12 @@ export const {
   fetchWeatherSuccess,
   fetchWeatherFailure,
   locateStart,
+  nameLocatedPlace,
   resetWeather,
   selectDay,
   clearSelectedDay,
+  toggleSavedPlace,
+  removePlace,
+  setUnits,
 } = weatherSlice.actions;
 export default weatherSlice.reducer;

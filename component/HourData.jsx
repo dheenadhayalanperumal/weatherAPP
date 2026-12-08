@@ -1,109 +1,71 @@
 import React from "react";
-import { View, Image, StyleSheet } from "react-native";
+import { View, StyleSheet } from "react-native";
 import AppText from "./AppText";
-import { weatherIcon } from "./weatherIcons";
-import {
-  spacing,
-  radius,
-  size,
-  type,
-  lineHeight,
-  weight,
-  useThemedStyles,
-} from "../theme";
+import WeatherIcon from "./WeatherIcon";
+import { colors, spacing, radius, text } from "../theme";
 
-// Visual Crossing omits fields on sparse stations, and `${null}°C` renders the
-// literal string "null°C".
-const formatTemp = (value) => (value == null ? "—" : `${value}°C`);
+// One pill of the hourly strip (Figma "Hour 17:00", 64 × 132, radius 32), or
+// the "Date separator" between days. Temperatures arrive pre-formatted so the
+// strip follows the chosen unit.
+const HourData = ({ kind = "hour", time, temp, tempA11y, icon, precip, isNow, label, a11yLabel }) => {
+  if (kind === "day") {
+    return (
+      <View style={styles.separator} accessible accessibilityLabel={a11yLabel ?? label}>
+        <View style={styles.rule} />
+        <AppText style={styles.sepText} numberOfLines={1} maxFontSizeMultiplier={1}>
+          {label}
+        </AppText>
+        <View style={styles.rule} />
+      </View>
+    );
+  }
 
-const HourData = ({ time, temperature, image, precip, isCurrent, isLastItem }) => {
-  const styles = useThemedStyles(makeStyles);
-  const hasPrecip = precip != null && precip > 0;
-
-  const label = `${time}, ${temperature == null ? "temperature unavailable" : `${temperature} degrees`}${
-    hasPrecip ? `, ${precip} percent chance of rain` : ""
-  }`;
-
+  const hasPrecip = typeof precip === "number";
   return (
     <View
-      style={[styles.tile, isCurrent && styles.tileCurrent, !isLastItem && styles.spacer]}
+      style={[styles.pill, isNow && styles.now]}
       accessible
-      accessibilityLabel={label}
+      accessibilityLabel={`${isNow ? "Now" : time}, ${tempA11y}${
+        hasPrecip ? `, ${Math.round(precip)} percent chance of rain` : ""
+      }`}
     >
-      <AppText style={styles.time}>{time}</AppText>
-      <Image
-        source={weatherIcon(image)}
-        style={styles.image}
-        accessibilityElementsHidden
-        importantForAccessibility="no"
-      />
-      {/* The precipitation row is always laid out, even when there is nothing
-          to show. It used to be conditionally rendered inside a
-          `justifyContent: "space-between"` column, so dry tiles had three
-          children and rainy ones had four — the icons and temperatures then sat
-          at different heights from tile to tile and the strip looked broken on
-          any mixed-forecast day. */}
-      <View style={styles.precipSlot}>
-        {hasPrecip ? <AppText style={styles.precip}>{precip}%</AppText> : null}
-      </View>
-      <AppText style={styles.temp}>{formatTemp(temperature)}</AppText>
+      <AppText style={styles.time} numberOfLines={1}>
+        {isNow ? "Now" : time}
+      </AppText>
+      <WeatherIcon icon={icon} style={styles.icon} />
+      <AppText style={styles.temp} numberOfLines={1}>{temp}</AppText>
+      <AppText style={styles.precip}>{hasPrecip ? `${Math.round(precip)}%` : " "}</AppText>
     </View>
   );
 };
 
-// The list re-creates its rows on every parent render; without this all 24
-// tiles re-render whenever anything in the tree above changes.
 export default React.memo(HourData);
 
-const makeStyles = ({ colors, cardShadow }) =>
-  StyleSheet.create({
-    tile: {
-      // `minHeight` so the tile grows rather than clipping at larger font scales.
-      minHeight: size.tile,
-      width: size.tileWidth,
-      justifyContent: "space-between",
-      alignItems: "center",
-      backgroundColor: colors.card,
-      borderRadius: radius.md,
-      padding: spacing.md,
-      marginBottom: spacing.md,
-      ...cardShadow,
-    },
-    tileCurrent: {
-      borderWidth: 2,
-      borderColor: colors.heading,
-    },
-    spacer: {
-      // `marginEnd` rather than `marginRight`, so the gap follows the reading
-      // direction under a right-to-left locale.
-      marginEnd: spacing.md,
-    },
-    image: {
-      width: size.iconSm,
-      height: size.iconSm,
-      resizeMode: "contain",
-    },
-    time: {
-      color: colors.onCard,
-      fontSize: type.caption,
-      lineHeight: lineHeight.caption,
-      fontWeight: weight.medium,
-    },
-    temp: {
-      color: colors.onCard,
-      fontSize: type.caption,
-      lineHeight: lineHeight.caption,
-      fontWeight: weight.medium,
-    },
-    precipSlot: {
-      height: lineHeight.caption,
-      justifyContent: "center",
-    },
-    precip: {
-      // Was 8px yellow at 1.96:1 — genuinely useful information rendered
-      // essentially unreadable.
-      color: colors.onCardAccent,
-      fontSize: type.caption,
-      lineHeight: lineHeight.caption,
-    },
-  });
+const styles = StyleSheet.create({
+  pill: {
+    width: 64,
+    minHeight: 132,
+    borderRadius: radius.xl,
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: spacing.lg,
+    backgroundColor: colors.glassFill,
+    borderWidth: 1,
+    borderColor: colors.glassStroke,
+  },
+  now: { backgroundColor: colors.glassFillStrong, borderColor: "rgba(255, 255, 255, 0.32)" },
+  time: { ...text.caption, color: colors.textSecondary },
+  icon: { width: 26, height: 26, resizeMode: "contain" },
+  temp: { ...text.numeral, color: colors.textPrimary },
+  precip: { ...text.caption, color: colors.rain },
+  separator: { width: 32, alignItems: "center", gap: spacing.sm, paddingVertical: spacing.sm },
+  rule: { flex: 1, width: 1, backgroundColor: colors.glassDivider },
+  sepText: {
+    ...text.overline,
+    color: colors.accent,
+    width: 80,
+    textAlign: "center",
+    transform: [{ rotate: "-90deg" }],
+    marginVertical: 30,
+  },
+});
