@@ -86,6 +86,8 @@ const Home = () => {
   const refreshing = useSelector((state) => state.weather.refreshing);
   const lastUpdated = useSelector((state) => state.weather.lastUpdated);
   const locating = useSelector((state) => state.weather.locating);
+  const switching = useSelector((state) => state.weather.switching);
+  const lastLabel = useSelector((state) => state.weather.lastLabel);
   const dataLabel = useSelector((state) => state.weather.dataLabel);
   // Home belongs to the user's location; a searched or saved city is a visit.
   const isHere = dataLabel === "your location";
@@ -172,6 +174,21 @@ const Home = () => {
   const bottomSpace = insets.bottom + NAV_HEIGHT + spacing.xxxl;
 
   const renderHome = () => {
+    // Opening another place shows a loading state until its forecast arrives,
+    // never the previous city's numbers under the new choice.
+    if (data && switching && (loading || locating)) {
+      const place = typeof lastLabel === "string" ? lastLabel.replace(/^"|"$/g, "") : "";
+      const here = locating || lastLabel === "your location";
+      return (
+        <StateView
+          insetTop={insets.top}
+          insetBottom={bottomSpace}
+          loading
+          title={here ? "Finding your location" : `Loading ${place.split(",")[0] || "the forecast"}`}
+          body={here ? "Looking up the weather where you are…" : "Fetching the latest conditions…"}
+        />
+      );
+    }
     if (!data) {
       if (error) {
         return (
@@ -271,7 +288,7 @@ const Home = () => {
   const homeContent = useMemo(
     renderHome,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, error, loading, locating, refreshing, lastUpdated, isHere, showingSaved, lastQueryNull, insets.top, bottomSpace]
+    [data, error, loading, locating, switching, lastLabel, refreshing, lastUpdated, isHere, showingSaved, lastQueryNull, insets.top, bottomSpace]
   );
 
   return (

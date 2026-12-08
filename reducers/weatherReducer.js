@@ -59,6 +59,10 @@ const weatherSlice = createSlice({
     // "Chennai, Tamil Nadu, India"), applied whenever that query loads again
     // so a refresh or a saved location keeps its name.
     placeNames: {},
+    // True while a *different* place is loading (a search, a saved place, a
+    // location lookup), as opposed to refreshing the one on screen. Home shows
+    // a loading state then instead of the previous city's forecast.
+    switching: false,
   },
   reducers: {
     fetchWeatherStart: (state, action) => {
@@ -68,6 +72,7 @@ const weatherSlice = createSlice({
       state.locating = false;
       const { query, label, refresh } = action.payload ?? {};
       state.refreshing = Boolean(refresh);
+      state.switching = !refresh && query !== state.dataQuery;
       state.lastQuery = query ?? state.lastQuery;
       state.lastLabel = label ?? state.lastLabel;
       // `data` is deliberately NOT cleared here. Clearing it unmounted the whole
@@ -87,12 +92,15 @@ const weatherSlice = createSlice({
       state.selectedDay = null;
       state.dataQuery = state.lastQuery;
       state.dataLabel = state.lastLabel;
+      state.switching = false;
       // Refreshes the card of a saved place whenever that place loads.
       const address = action.payload?.resolvedAddress;
       const saved = state.places.find((p) => samePlace(p.address, address));
       if (saved) saved.snapshot = snapshotOf(action.payload, state.lastUpdated);
     },
     fetchWeatherFailure: (state, action) => {
+      // The previous forecast comes back on screen, marked out of date.
+      state.switching = false;
       state.loading = false;
       state.refreshing = false;
       state.locating = false;
@@ -144,6 +152,7 @@ const weatherSlice = createSlice({
       state.data.resolvedAddress = name;
     },
     locateStart: (state) => {
+      state.switching = true;
       state.locating = true;
       state.error = null;
       // A cancelled request never reports back, so its spinners stop here.
@@ -159,6 +168,7 @@ const weatherSlice = createSlice({
     // clearing only the boundary's own flag re-rendered the same components
     // over the same bad data and crashed again immediately.
     resetWeather: (state) => {
+      state.switching = false;
       state.data = null;
       state.error = null;
       state.loading = false;
