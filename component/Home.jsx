@@ -89,6 +89,12 @@ const Home = () => {
   const dataLabel = useSelector((state) => state.weather.dataLabel);
   // Home belongs to the user's location; a searched or saved city is a visit.
   const isHere = dataLabel === "your location";
+  // A saved place is somewhere the user chose to keep, not a detour, so it
+  // gets no "Back to your location" prompt.
+  const showingSaved = useSelector((state) => {
+    const address = state.weather.data?.resolvedAddress?.toLowerCase();
+    return Boolean(address) && state.weather.places.some((p) => p.address.toLowerCase() === address);
+  });
 
   const [tab, setTab] = useState("home");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -208,7 +214,7 @@ const Home = () => {
         <CurrentWeather onRefresh={handleRefresh} onOpenSearch={openSearch} onOpenAlert={setAlertIndex} />
 
         <View style={styles.sections}>
-          {!isHere ? (
+          {!isHere && !showingSaved ? (
             <Pressable
               onPress={backToLocation}
               disabled={loading || locating}
@@ -265,7 +271,7 @@ const Home = () => {
   const homeContent = useMemo(
     renderHome,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, error, loading, locating, refreshing, lastUpdated, isHere, lastQueryNull, insets.top, bottomSpace]
+    [data, error, loading, locating, refreshing, lastUpdated, isHere, showingSaved, lastQueryNull, insets.top, bottomSpace]
   );
 
   return (
