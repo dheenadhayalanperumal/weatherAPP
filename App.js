@@ -14,8 +14,8 @@ export default function App() {
 
   useEffect(() => {
     // Home is always the weather where the user is: the first launch asks for
-    // location permission, and a denial lands on an error state that offers
-    // "Try again" and "Search for a city".
+    // location permission, and without it Home asks for location access (or
+    // offers "Search for a city") instead of showing an error.
     dispatch(fetchWeatherForCurrentLocation());
   }, [dispatch]);
 

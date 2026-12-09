@@ -18,7 +18,7 @@
     },
     "android": {
       "package": "com.dheena007.weatherapp",
-      "versionCode": 6,
+      "versionCode": 7,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
@@ -36,7 +36,7 @@
     },
     "ios": {
       "bundleIdentifier": "com.dheena007.weatherapp",
-      "buildNumber": "6",
+      "buildNumber": "7",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "True Weather uses your location to show the forecast where you are. Your location is only used to look up the weather and is never stored or shared."
       }

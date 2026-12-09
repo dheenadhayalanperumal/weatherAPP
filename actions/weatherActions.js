@@ -1,9 +1,11 @@
 import * as Location from 'expo-location';
+import { Linking, Platform } from 'react-native';
 import {
   fetchWeatherStart,
   fetchWeatherSuccess,
   fetchWeatherFailure,
   locateStart,
+  locationUnavailable,
   nameLocatedPlace,
 } from '../reducers/weatherReducer';
 
@@ -276,9 +278,11 @@ export const fetchWeatherForCurrentLocation = () => {
       if (superseded()) return;
       if (!servicesEnabled) {
         dispatch(
-          fetchWeatherFailure(
-            'Location services are turned off. Turn them on in your device settings, or search by city name.'
-          )
+          locationUnavailable({
+            issue: 'off',
+            message:
+              'Location services are turned off. Turn them on to see the weather where you are, or search by city name.',
+          })
         );
         return;
       }
@@ -292,10 +296,18 @@ export const fetchWeatherForCurrentLocation = () => {
 
       if (status !== 'granted') {
         dispatch(
-          fetchWeatherFailure(
+          locationUnavailable(
             canAskAgain
-              ? 'Location permission is needed to use your current location. You can still search by city name.'
-              : 'Location permission is blocked. Enable it for True Weather in your device settings, or search by city name.'
+              ? {
+                  issue: 'denied',
+                  message:
+                    'True Weather needs your location to show the forecast where you are. You can also search by city name.',
+                }
+              : {
+                  issue: 'blocked',
+                  message:
+                    'Location access is turned off for True Weather. Allow it in Settings, or search by city name.',
+                }
           )
         );
         return;
@@ -358,5 +370,52 @@ export const fetchWeatherForCurrentLocation = () => {
         )
       );
     }
+  };
+};
+
+// Home's "Allow location" action: does whatever unblocks the location lookup.
+// A denial that can still be asked about shows the system prompt again; a
+// blocked permission can only be granted in the app's settings; with location
+// services off, Android offers its "turn on location" dialog.
+export const requestLocationAccess = () => {
+  return async (dispatch, getState) => {
+    const { locationIssue } = getState().weather;
+    try {
+      if (locationIssue === 'blocked') {
+        await Linking.openSettings();
+        return;
+      }
+      if (locationIssue === 'off') {
+        if (Platform.OS === 'android') {
+          // Rejects when the user dismisses the dialog; that leaves Home as is.
+          await Location.enableNetworkProviderAsync();
+        } else {
+          await Linking.openSettings();
+          return;
+        }
+      }
+    } catch {
+      return;
+    }
+    await dispatch(fetchWeatherForCurrentLocation());
+  };
+};
+
+// Back from Settings: if the user has since allowed location (or switched it
+// on), the lookup runs again without another tap. Checked silently first, so
+// returning without changing anything does not flash a loading screen.
+export const recheckLocationAccess = () => {
+  return async (dispatch, getState) => {
+    if (!getState().weather.locationIssue) return;
+    try {
+      const [enabled, { status }] = await Promise.all([
+        Location.hasServicesEnabledAsync(),
+        Location.getForegroundPermissionsAsync(),
+      ]);
+      if (!enabled || status !== 'granted') return;
+    } catch {
+      return;
+    }
+    if (getState().weather.locationIssue) await dispatch(fetchWeatherForCurrentLocation());
   };
 };

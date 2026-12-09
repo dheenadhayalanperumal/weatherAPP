@@ -63,11 +63,17 @@ const weatherSlice = createSlice({
     // location lookup), as opposed to refreshing the one on screen. Home shows
     // a loading state then instead of the previous city's forecast.
     switching: false,
+    // Why the user's location could not be read, so Home can ask for it
+    // instead of showing a generic error: 'denied' (the prompt can be shown
+    // again), 'blocked' (only device settings can grant it) or 'off'
+    // (location services are switched off). Null when nothing is in the way.
+    locationIssue: null,
   },
   reducers: {
     fetchWeatherStart: (state, action) => {
       state.loading = true;
       state.error = null;
+      state.locationIssue = null;
       // The GPS phase is over once the network request starts.
       state.locating = false;
       const { query, label, refresh } = action.payload ?? {};
@@ -105,8 +111,20 @@ const weatherSlice = createSlice({
       state.refreshing = false;
       state.locating = false;
       state.error = action.payload;
+      state.locationIssue = null;
       // `data` and `lastUpdated` are left alone: the previous city stays on
       // screen, and Home marks it as stale rather than pretending it is fresh.
+    },
+    // A location lookup that failed because permission or location services
+    // are missing: shown like any failure, plus the reason Home asks about.
+    locationUnavailable: (state, action) => {
+      const { issue, message } = action.payload;
+      state.switching = false;
+      state.loading = false;
+      state.refreshing = false;
+      state.locating = false;
+      state.error = message;
+      state.locationIssue = issue;
     },
     // Saves or unsaves the place currently on screen.
     toggleSavedPlace: (state) => {
@@ -155,6 +173,7 @@ const weatherSlice = createSlice({
       state.switching = true;
       state.locating = true;
       state.error = null;
+      state.locationIssue = null;
       // A cancelled request never reports back, so its spinners stop here.
       state.loading = false;
       state.refreshing = false;
@@ -185,6 +204,7 @@ export const {
   fetchWeatherSuccess,
   fetchWeatherFailure,
   locateStart,
+  locationUnavailable,
   nameLocatedPlace,
   resetWeather,
   selectDay,

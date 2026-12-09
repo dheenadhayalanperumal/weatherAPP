@@ -18,11 +18,24 @@ import SettingsScreen from "./SettingsScreen";
 import StateView from "./StateView";
 import BottomNav, { NAV_HEIGHT } from "./BottomNav";
 import { TopFade } from "./Glass";
-import { retryLastQuery, refreshShown, fetchWeatherForCurrentLocation } from "../actions/weatherActions";
+import {
+  retryLastQuery,
+  refreshShown,
+  fetchWeatherForCurrentLocation,
+  requestLocationAccess,
+  recheckLocationAccess,
+} from "../actions/weatherActions";
 import { formatMsInCity, isCoordinates } from "./dateUtils";
 import { colors, spacing, radius, text, MIN_TOUCH_TARGET } from "../theme";
 
 const STALE_AFTER_MS = 30 * 60 * 1000;
+
+// Home's ask for location, by what is in the way (see `locationIssue`).
+const LOCATION_ASK = {
+  denied: { title: "Allow location access", action: "Allow location" },
+  blocked: { title: "Location access is off", action: "Open settings" },
+  off: { title: "Location is turned off", action: "Turn on location" },
+};
 
 // A tab's screen. Mounted on its first visit and then kept, so switching back
 // to Home does not rebuild the whole forecast (that work used to stall the
@@ -89,6 +102,8 @@ const Home = () => {
   const switching = useSelector((state) => state.weather.switching);
   const lastLabel = useSelector((state) => state.weather.lastLabel);
   const dataLabel = useSelector((state) => state.weather.dataLabel);
+  const locationIssue = useSelector((state) => state.weather.locationIssue);
+  const locationAsk = locationIssue ? LOCATION_ASK[locationIssue] : null;
   // Home belongs to the user's location; a searched or saved city is a visit.
   const isHere = dataLabel === "your location";
   // A saved place is somewhere the user chose to keep, not a detour, so it
@@ -125,6 +140,16 @@ const Home = () => {
   // "Try again" replays the query that failed; Refresh reloads the city on screen.
   const handleRetry = useCallback(() => dispatch(retryLastQuery()), [dispatch]);
   const handleRefresh = useCallback(() => dispatch(refreshShown()), [dispatch]);
+  const handleAllowLocation = useCallback(() => dispatch(requestLocationAccess()), [dispatch]);
+
+  // Back from Settings with location now allowed: load the user's weather.
+  useEffect(() => {
+    if (!locationIssue) return undefined;
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next === "active") dispatch(recheckLocationAccess());
+    });
+    return () => sub.remove();
+  }, [locationIssue, dispatch]);
 
   // A new forecast invalidates an open alert: its index points into the old list.
   // Keyed on the load, not the object, so naming a located place does not
@@ -190,6 +215,19 @@ const Home = () => {
       );
     }
     if (!data) {
+      if (locationAsk) {
+        return (
+          <StateView
+            icon="location"
+            title={locationAsk.title}
+            body={error}
+            primary={{ label: locationAsk.action, onPress: handleAllowLocation, disabled: locating, busy: locating }}
+            secondary={{ label: "Search for a city", onPress: openSearch }}
+            insetTop={insets.top}
+            insetBottom={bottomSpace}
+          />
+        );
+      }
       if (error) {
         return (
           <StateView
@@ -253,20 +291,22 @@ const Home = () => {
               <Icon name="alert" size={18} color={colors.warning} />
               <View style={styles.staleText} accessible>
                 <AppText style={styles.staleTitle}>
-                  {lastQueryNull
+                  {locationAsk
+                    ? locationAsk.title
+                    : lastQueryNull
                     ? "Couldn’t find your location"
                     : `Forecast out of date · from ${formatMsInCity(lastUpdated, data.tzoffset)}`}
                 </AppText>
                 <AppText style={styles.staleBody}>{error}</AppText>
               </View>
               <Pressable
-                onPress={handleRetry}
-                disabled={loading}
+                onPress={locationAsk ? handleAllowLocation : handleRetry}
+                disabled={loading || locating}
                 accessibilityRole="button"
-                accessibilityLabel="Try again"
+                accessibilityLabel={locationAsk ? locationAsk.action : "Try again"}
                 style={({ pressed }) => [styles.staleButton, pressed && styles.pressed]}
               >
-                <AppText style={styles.staleButtonText}>Retry</AppText>
+                <AppText style={styles.staleButtonText}>{locationAsk ? "Allow" : "Retry"}</AppText>
               </Pressable>
             </View>
           ) : null}
@@ -288,7 +328,7 @@ const Home = () => {
   const homeContent = useMemo(
     renderHome,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, error, loading, locating, switching, lastLabel, refreshing, lastUpdated, isHere, showingSaved, lastQueryNull, insets.top, bottomSpace]
+    [data, error, loading, locating, switching, lastLabel, refreshing, lastUpdated, isHere, showingSaved, lastQueryNull, locationAsk, insets.top, bottomSpace]
   );
 
   return (
