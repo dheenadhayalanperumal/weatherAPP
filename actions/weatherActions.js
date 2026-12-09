@@ -80,6 +80,63 @@ const roundCoord = (value) => Number(value.toFixed(COORD_PRECISION));
 // retry path gets it right too without having to store it.
 const isCoordQuery = (query) => /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(query);
 
+// Visual Crossing's current `icon` often lags what is actually falling: a
+// city where it is snowing right now can still report "partly-cloudy-day"
+// (seen for Sapporo with 0.1 cm of snow in the last hour and a "Snow" day),
+// so the sky photo and the hero glyph showed clear weather. When the icon
+// shows no precipitation, the current reading's own snow/rain amounts, its
+// conditions text and the forecast for the current hour are checked, and
+// the icon (and the conditions line) are corrected to match.
+const PRECIP_ICON = /snow|rain|showers|sleet|hail|thunder/;
+
+const currentHourOf = (data) => {
+  const now = data.currentConditions?.datetimeEpoch;
+  const hours = data.days?.[0]?.hours;
+  if (typeof now !== 'number' || !Array.isArray(hours)) return null;
+  return hours.find((h) => now >= h.datetimeEpoch && now < h.datetimeEpoch + 3600) ?? null;
+};
+
+const precipitationNow = (current, hour) => {
+  // Measured snow or rain in the last hour is the strongest evidence.
+  if (current.snow > 0) return 'snow';
+  // A clear observed sky outranks the hourly *forecast*: nothing falls from
+  // a cloudless sky (seen for Anchorage: observed clear, forecast freezing rain).
+  if (!(current.precip > 0) && typeof current.cloudcover === 'number' && current.cloudcover < 40) return null;
+  const types = [current.preciptype, hour?.preciptype].flat().filter(Boolean);
+  const text = `${current.conditions ?? ''} ${hour?.conditions ?? ''}`.toLowerCase();
+  const hourIcon = hour?.icon ?? '';
+  if (text.includes('snow') || hourIcon.includes('snow')) return 'snow';
+  if (text.includes('thunder') || hourIcon.startsWith('thunder')) return 'thunder';
+  const raining =
+    current.precip > 0 ||
+    text.includes('rain') ||
+    text.includes('drizzle') ||
+    PRECIP_ICON.test(hourIcon);
+  if (!raining) return null;
+  // Precipitation is falling but the amounts do not say which: the type list
+  // decides, so a cold "precip 0.2" with only "snow" in it is still snow.
+  return types.includes('snow') && !types.includes('rain') ? 'snow' : 'rain';
+};
+
+const CONDITIONS_FOR = { snow: 'Snow', rain: 'Rain', thunder: 'Thunderstorm' };
+
+const withCurrentPrecipitation = (data) => {
+  const current = data.currentConditions;
+  if (!current || PRECIP_ICON.test(current.icon ?? '')) return data;
+  const kind = precipitationNow(current, currentHourOf(data));
+  if (!kind) return data;
+
+  const night = (current.icon ?? '').includes('night');
+  const icon =
+    kind === 'snow' ? 'snow' : kind === 'thunder' ? 'thunder-rain' : night ? 'showers-night' : 'showers-day';
+  const label = CONDITIONS_FOR[kind];
+  const conditions =
+    current.conditions && !current.conditions.toLowerCase().includes(label.toLowerCase())
+      ? `${label}, ${current.conditions}`
+      : current.conditions || label;
+  return { ...data, currentConditions: { ...current, icon, conditions } };
+};
+
 // Shared network core. `query` is what Visual Crossing is asked for (a city
 // name or a "lat,lon" pair); `label` is how that is described back to the user,
 // since "Could not find 13.08,80.27" is not a useful error message.
@@ -144,7 +201,7 @@ const requestWeather = (query, label, { refresh = false } = {}) => async (
       );
     }
 
-    dispatch(fetchWeatherSuccess(data));
+    dispatch(fetchWeatherSuccess(withCurrentPrecipitation(data)));
   } catch (error) {
     if (requestId !== latestRequestId) return;
 
