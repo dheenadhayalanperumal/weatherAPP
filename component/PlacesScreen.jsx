@@ -1,5 +1,5 @@
 import React, { useCallback } from "react";
-import { View, ScrollView, Pressable, Alert, StyleSheet } from "react-native";
+import { View, ScrollView, Pressable, Alert, Image, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDispatch, useSelector } from "react-redux";
 import AppText from "./AppText";
@@ -8,6 +8,7 @@ import ScreenHeader from "./ScreenHeader";
 import StateView from "./StateView";
 import { GlassIconButton } from "./Glass";
 import WeatherIcon from "./WeatherIcon";
+import skyPhotos from "./skyPhotos";
 import { useUnits } from "./units";
 import { openPlace } from "../actions/weatherActions";
 import { removePlace } from "../reducers/weatherReducer";
@@ -22,11 +23,19 @@ const minutesAgo = (ms) => {
   return m < 1 ? "updated just now" : m < 60 ? `updated ${m} min ago` : `updated ${Math.round(m / 60)} h ago`;
 };
 
-// One saved place: its own sky tint, name, temperature and a glance line.
+// Keeps the card's white text legible over bright skies (clear day, fog):
+// darkest under the name and temperature, lighter through the middle.
+const CARD_SCRIM =
+  "linear-gradient(180deg, rgba(5, 12, 24, 0.45) 0%, rgba(5, 12, 24, 0.15) 50%, rgba(5, 12, 24, 0.5) 100%)";
+
+// One saved place: the sky photo for its weather, name, temperature and a
+// glance line. The gradient under the photo shows if no photo is bundled.
 const PlaceCard = ({ place, isCurrent, onOpen, onMore, onRemove }) => {
   const u = useUnits();
   const s = place.snapshot ?? {};
-  const [top, mid] = SKY_GRADIENTS[skyKeyFor(s.icon)] ?? SKY_GRADIENTS.neutralNight;
+  const skyKey = skyKeyFor(s.icon);
+  const [top, mid] = SKY_GRADIENTS[skyKey] ?? SKY_GRADIENTS.neutralNight;
+  const photo = skyPhotos[skyKey];
   const name = shortPlace(place.address);
   const glance = [s.conditions, `H ${u.temp(s.tempmax)} L ${u.temp(s.tempmin)}`].filter(Boolean).join(" · ");
 
@@ -47,6 +56,10 @@ const PlaceCard = ({ place, isCurrent, onOpen, onMore, onRemove }) => {
         pressed && styles.pressed,
       ]}
     >
+      {photo ? (
+        <Image source={photo} style={StyleSheet.absoluteFill} resizeMode="cover" fadeDuration={0} />
+      ) : null}
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { experimental_backgroundImage: CARD_SCRIM }]} />
       <View style={styles.cardTop}>
         <View style={styles.cardText}>
           <AppText style={styles.cardName} numberOfLines={1}>
