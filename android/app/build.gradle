@@ -130,6 +130,72 @@ android {
     androidResources {
         ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~'
     }
+    sourceSets {
+        main {
+            // Generated from ../../assets/ so RN and native widgets share one source of truth.
+            res.srcDirs += "${buildDir}/generated/res/widgetAssets"
+        }
+    }
+}
+
+// Copies and normalizes sky photos and weather icons directly from ../../assets/
+// into generated Android drawable-nodpi resources (zero duplicate assets in git).
+tasks.register("syncWidgetAssets") {
+    def skySrc = file("${projectRoot}/assets/sky")
+    def iconSrc = file("${projectRoot}/assets/icons")
+    def outDir = file("${buildDir}/generated/res/widgetAssets/drawable-nodpi")
+    inputs.dir(skySrc)
+    inputs.dir(iconSrc)
+    outputs.dir(outDir)
+
+    doLast {
+        delete(outDir)
+        outDir.mkdirs()
+
+        def skyMap = [
+            "clearDay.jpg"    : "widget_sky_clear_day.jpg",
+            "clearNight.jpg"  : "widget_sky_clear_night.jpg",
+            "cloudyNight.jpg" : "widget_sky_cloudy_night.jpg",
+            "fog.jpg"         : "widget_sky_fog.jpg",
+            "heavyRain.jpg"   : "widget_sky_heavy_rain.jpg",
+            "lightRain.jpg"   : "widget_sky_light_rain.jpg",
+            "neutralDay.jpg"  : "widget_sky_neutral_day.jpg",
+            "neutralNight.jpg": "widget_sky_neutral_night.jpg",
+            "overcast.jpg"    : "widget_sky_overcast.jpg",
+            "partly.jpg"      : "widget_sky_partly.jpg",
+            "snow.jpg"        : "widget_sky_snow.jpg",
+            "storm.jpg"       : "widget_sky_storm.jpg",
+        ]
+        skyMap.each { srcName, destName ->
+            def srcFile = new File(skySrc, srcName)
+            if (srcFile.exists()) {
+                copy {
+                    from srcFile
+                    into outDir
+                    rename { destName }
+                }
+            }
+        }
+
+        def icons = [
+            "sun", "moon", "partly", "cloud", "rain", "storm",
+            "snow", "fog", "locate", "arrowup", "arrowdown"
+        ]
+        icons.each { name ->
+            def srcFile = new File(iconSrc, "${name}.png")
+            if (srcFile.exists()) {
+                copy {
+                    from srcFile
+                    into outDir
+                    rename { "widget_icon_${name}.png" }
+                }
+            }
+        }
+    }
+}
+
+tasks.named("preBuild") {
+    dependsOn("syncWidgetAssets")
 }
 
 // Apply static values from `gradle.properties` to the `android.packagingOptions`

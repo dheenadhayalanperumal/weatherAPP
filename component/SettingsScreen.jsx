@@ -46,7 +46,7 @@ const choose = (title, options, current, onPick) =>
   );
 
 // Figma "S07 · Settings".
-const SettingsScreen = ({ bottomInset }) => {
+const SettingsScreen = ({ bottomInset, onOpenWidgets }) => {
   const insets = useSafeAreaInsets();
   const dispatch = useDispatch();
   const { units } = useUnits();
@@ -76,6 +76,18 @@ const SettingsScreen = ({ bottomInset }) => {
           <Row icon="wind" title="Wind speed" value={windLabel} onPress={pickWind} />
         </GlassCard>
         <AppText style={styles.note}>Preferences apply for this session.</AppText>
+
+        <AppText style={styles.overline} accessibilityRole="header">
+          Home screen
+        </AppText>
+        <GlassCard style={styles.card}>
+          <Row
+            icon="home"
+            title="Weather widgets"
+            value="Compact & Extended · preview & add"
+            onPress={onOpenWidgets}
+          />
+        </GlassCard>
 
         <AppText style={styles.overline} accessibilityRole="header">
           Location & information

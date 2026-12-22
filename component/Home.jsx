@@ -15,10 +15,12 @@ import AlertDetail from "./AlertDetail";
 import SearchScreen from "./SearchScreen";
 import PlacesScreen from "./PlacesScreen";
 import SettingsScreen from "./SettingsScreen";
+import WidgetsScreen from "./WidgetsScreen";
 import StateView from "./StateView";
 import SunriseLoader from "./SunriseLoader";
 import BottomNav, { NAV_HEIGHT } from "./BottomNav";
 import { TopFade } from "./Glass";
+import { syncWidgetData } from "./widgetBridge";
 import {
   retryLastQuery,
   refreshShown,
@@ -103,6 +105,7 @@ const Home = () => {
   const switching = useSelector((state) => state.weather.switching);
   const lastLabel = useSelector((state) => state.weather.lastLabel);
   const dataLabel = useSelector((state) => state.weather.dataLabel);
+  const units = useSelector((state) => state.weather.units);
   const locationIssue = useSelector((state) => state.weather.locationIssue);
   const locationAsk = locationIssue ? LOCATION_ASK[locationIssue] : null;
   // Home belongs to the user's location; a searched or saved city is a visit.
@@ -116,6 +119,7 @@ const Home = () => {
 
   const [tab, setTab] = useState("home");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [widgetsOpen, setWidgetsOpen] = useState(false);
   const [alertIndex, setAlertIndex] = useState(null);
 
   const openSearch = useCallback(() => setSearchOpen(true), []);
@@ -125,6 +129,8 @@ const Home = () => {
     setSearchOpen(false);
     if (chosen === true) setTab("home");
   }, []);
+  const openWidgets = useCallback(() => setWidgetsOpen(true), []);
+  const closeWidgets = useCallback(() => setWidgetsOpen(false), []);
   const closeAlert = useCallback(() => setAlertIndex(null), []);
   const showHome = useCallback(() => setTab("home"), []);
   const backToLocation = useCallback(() => dispatch(fetchWeatherForCurrentLocation()), [dispatch]);
@@ -151,6 +157,12 @@ const Home = () => {
     });
     return () => sub.remove();
   }, [locationIssue, dispatch]);
+
+  // Keep Android home screen widgets in sync whenever live weather or units update.
+  useEffect(() => {
+    if (!data) return;
+    syncWidgetData(data, dataLabel, units, lastUpdated);
+  }, [data, dataLabel, units, lastUpdated]);
 
   // A new forecast invalidates an open alert: its index points into the old list.
   // Keyed on the load, not the object, so naming a located place does not
@@ -338,15 +350,15 @@ const Home = () => {
 
       <View
         style={styles.fill}
-        importantForAccessibility={searchOpen ? "no-hide-descendants" : "auto"}
-        accessibilityElementsHidden={searchOpen}
+        importantForAccessibility={searchOpen || widgetsOpen ? "no-hide-descendants" : "auto"}
+        accessibilityElementsHidden={searchOpen || widgetsOpen}
       >
       <TabScreen active={tab === "home"}>{homeContent}</TabScreen>
       <TabScreen active={tab === "places"}>
         <PlacesScreen onOpenSearch={openSearch} onShowHome={showHome} bottomInset={bottomSpace} />
       </TabScreen>
       <TabScreen active={tab === "settings"}>
-        <SettingsScreen bottomInset={bottomSpace} />
+        <SettingsScreen bottomInset={bottomSpace} onOpenWidgets={openWidgets} />
       </TabScreen>
 
       <TopFade height={insets.top + spacing.lg} />
@@ -354,10 +366,11 @@ const Home = () => {
       <BottomNav tab={tab} onChange={changeTab} bottomInset={insets.bottom} />
       </View>
 
-      {/* Search is an in-app overlay (the keyboard does not open inside a
-          native Modal on some Android skins); the detail screens are modals,
-          kept as siblings of the scroll views. */}
+      {/* Search and Widgets are in-app overlays (avoiding native Modal quirks
+          on some Android skins); the detail screens are modals, kept as
+          siblings of the scroll views. */}
       <SearchScreen visible={searchOpen} onClose={closeSearch} skyIcon={icon} />
+      <WidgetsScreen visible={widgetsOpen} onClose={closeWidgets} />
       <AlertDetail index={alertIndex} onClose={closeAlert} />
       <DayDetail />
     </View>

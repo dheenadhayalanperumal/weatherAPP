@@ -2,4 +2,18 @@
   <string name="app_name">True Weather</string>
   <string name="expo_system_ui_user_interface_style" translatable="false">light</string>
   <string name="expo_splash_screen_resize_mode" translatable="false">contain</string>
+  <string name="widget_label_2x2">Current Weather (2×2)</string>
+  <string name="widget_desc_2x2">Current temperature, condition, and daily high and low.</string>
+  <string name="widget_label_4x1">Compact Forecast (4×1)</string>
+  <string name="widget_desc_4x1">At-a-glance temperature, condition, and high and low.</string>
+  <string name="widget_label_4x2">Hourly Forecast (4×2)</string>
+  <string name="widget_desc_4x2">Current weather with the next 6 hours at a glance.</string>
+  <string name="widget_label_4x4">Extended Forecast (4×4)</string>
+  <string name="widget_desc_4x4">Current conditions, 6-hour timeline, and 4-day outlook.</string>
+  <string name="widget_label_5x1">Compact Forecast (5×1)</string>
+  <string name="widget_desc_5x1">Full-width at-a-glance temperature, condition, and high and low.</string>
+  <string name="widget_label_5x2">Hourly Forecast (5×2)</string>
+  <string name="widget_desc_5x2">Full-width current weather with the next 6 hours at a glance.</string>
+  <string name="widget_label_5x4">Extended Forecast (5×4)</string>
+  <string name="widget_desc_5x4">Full-width conditions, 6-hour timeline, and 4-day outlook.</string>
 </resources>
