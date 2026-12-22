@@ -16,6 +16,7 @@ import SearchScreen from "./SearchScreen";
 import PlacesScreen from "./PlacesScreen";
 import SettingsScreen from "./SettingsScreen";
 import StateView from "./StateView";
+import SunriseLoader from "./SunriseLoader";
 import BottomNav, { NAV_HEIGHT } from "./BottomNav";
 import { TopFade } from "./Glass";
 import {
@@ -205,10 +206,10 @@ const Home = () => {
       const place = typeof lastLabel === "string" ? lastLabel.replace(/^"|"$/g, "") : "";
       const here = locating || lastLabel === "your location";
       return (
-        <StateView
+        <SunriseLoader
+          variant="l03b"
           insetTop={insets.top}
           insetBottom={bottomSpace}
-          loading
           title={here ? "Finding your location" : `Loading ${place.split(",")[0] || "the forecast"}`}
           body={here ? "Looking up the weather where you are…" : "Fetching the latest conditions…"}
         />
@@ -242,10 +243,10 @@ const Home = () => {
         );
       }
       return (
-        <StateView
+        <SunriseLoader
+          variant="l03"
           insetTop={insets.top}
           insetBottom={bottomSpace}
-          loading
           title={locating ? "Finding your location" : "Finding the forecast"}
           body={locating ? "Looking up the weather where you are…" : "Fetching the latest conditions…"}
         />
