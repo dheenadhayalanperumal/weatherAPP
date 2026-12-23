@@ -15,7 +15,6 @@ import AlertDetail from "./AlertDetail";
 import SearchScreen from "./SearchScreen";
 import PlacesScreen from "./PlacesScreen";
 import SettingsScreen from "./SettingsScreen";
-import WidgetsScreen from "./WidgetsScreen";
 import StateView from "./StateView";
 import SunriseLoader from "./SunriseLoader";
 import BottomNav, { NAV_HEIGHT } from "./BottomNav";
@@ -119,7 +118,6 @@ const Home = () => {
 
   const [tab, setTab] = useState("home");
   const [searchOpen, setSearchOpen] = useState(false);
-  const [widgetsOpen, setWidgetsOpen] = useState(false);
   const [alertIndex, setAlertIndex] = useState(null);
 
   const openSearch = useCallback(() => setSearchOpen(true), []);
@@ -129,8 +127,6 @@ const Home = () => {
     setSearchOpen(false);
     if (chosen === true) setTab("home");
   }, []);
-  const openWidgets = useCallback(() => setWidgetsOpen(true), []);
-  const closeWidgets = useCallback(() => setWidgetsOpen(false), []);
   const closeAlert = useCallback(() => setAlertIndex(null), []);
   const showHome = useCallback(() => setTab("home"), []);
   const backToLocation = useCallback(() => dispatch(fetchWeatherForCurrentLocation()), [dispatch]);
@@ -350,15 +346,15 @@ const Home = () => {
 
       <View
         style={styles.fill}
-        importantForAccessibility={searchOpen || widgetsOpen ? "no-hide-descendants" : "auto"}
-        accessibilityElementsHidden={searchOpen || widgetsOpen}
+        importantForAccessibility={searchOpen ? "no-hide-descendants" : "auto"}
+        accessibilityElementsHidden={searchOpen}
       >
       <TabScreen active={tab === "home"}>{homeContent}</TabScreen>
       <TabScreen active={tab === "places"}>
         <PlacesScreen onOpenSearch={openSearch} onShowHome={showHome} bottomInset={bottomSpace} />
       </TabScreen>
       <TabScreen active={tab === "settings"}>
-        <SettingsScreen bottomInset={bottomSpace} onOpenWidgets={openWidgets} />
+        <SettingsScreen bottomInset={bottomSpace} />
       </TabScreen>
 
       <TopFade height={insets.top + spacing.lg} />
@@ -366,11 +362,10 @@ const Home = () => {
       <BottomNav tab={tab} onChange={changeTab} bottomInset={insets.bottom} />
       </View>
 
-      {/* Search and Widgets are in-app overlays (avoiding native Modal quirks
-          on some Android skins); the detail screens are modals, kept as
-          siblings of the scroll views. */}
+      {/* Search is an in-app overlay (avoiding native Modal quirks on some
+          Android skins); the detail screens are modals, kept as siblings of
+          the scroll views. */}
       <SearchScreen visible={searchOpen} onClose={closeSearch} skyIcon={icon} />
-      <WidgetsScreen visible={widgetsOpen} onClose={closeWidgets} />
       <AlertDetail index={alertIndex} onClose={closeAlert} />
       <DayDetail />
     </View>
