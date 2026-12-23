@@ -79,7 +79,7 @@ const PlaceCard = ({ place, isCurrent, onOpen, onMore, onRemove }) => {
         <View style={styles.cardText}>
           <View style={styles.glanceRow}>
             {s.icon ? <WeatherIcon icon={s.icon} style={styles.glanceIcon} /> : null}
-            <AppText style={styles.glance} numberOfLines={1}>
+            <AppText style={styles.glance} numberOfLines={2}>
               {glance}
             </AppText>
           </View>

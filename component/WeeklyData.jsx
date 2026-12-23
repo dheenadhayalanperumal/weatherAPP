@@ -56,7 +56,9 @@ const WeeklyData = () => {
                 </View>
                 <WeatherIcon icon={day.icon} style={styles.icon} />
                 <AppText style={styles.rain}>{rain != null ? `${rain}%` : ""}</AppText>
-                <AppText style={styles.low}>{u.temp(day.tempmin)}</AppText>
+                <AppText style={styles.low} numberOfLines={1} adjustsFontSizeToFit>
+                  {u.temp(day.tempmin)}
+                </AppText>
                 <View style={styles.track}>
                   {hasRange ? (
                     <View
@@ -67,7 +69,9 @@ const WeeklyData = () => {
                     />
                   ) : null}
                 </View>
-                <AppText style={styles.high} numberOfLines={1}>{u.temp(day.tempmax)}</AppText>
+                <AppText style={styles.high} numberOfLines={1} adjustsFontSizeToFit>
+                  {u.temp(day.tempmax)}
+                </AppText>
               </Pressable>
             </View>
           );
@@ -82,21 +86,36 @@ export default WeeklyData;
 const styles = StyleSheet.create({
   section: { gap: spacing.md },
   card: { paddingVertical: spacing.xs },
-  row: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  row: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: spacing.xs },
   pressed: { opacity: 0.6 },
-  dayCol: { minWidth: 56 },
+  dayCol: { minWidth: 48, flexShrink: 0 },
   day: { ...text.label, fontSize: 14, color: colors.textPrimary },
   date: { ...text.caption, fontSize: 11, lineHeight: 14, color: colors.textSecondary },
-  icon: { width: 26, height: 26, resizeMode: "contain", marginStart: spacing.md },
-  rain: { ...text.caption, color: colors.rain, minWidth: 36, fontVariant: ["tabular-nums"] },
-  low: { ...text.body, color: colors.textSecondary, minWidth: 52, textAlign: "right", fontVariant: ["tabular-nums"] },
-  high: { ...text.numeral, color: colors.textPrimary, minWidth: 54, textAlign: "right", fontVariant: ["tabular-nums"] },
+  icon: { width: 24, height: 24, resizeMode: "contain", marginStart: spacing.xs },
+  rain: { ...text.caption, color: colors.rain, minWidth: 32, fontVariant: ["tabular-nums"], flexShrink: 0 },
+  low: {
+    ...text.body,
+    color: colors.textSecondary,
+    minWidth: 50,
+    textAlign: "right",
+    fontVariant: ["tabular-nums"],
+    flexShrink: 0,
+  },
+  high: {
+    ...text.numeral,
+    color: colors.textPrimary,
+    minWidth: 52,
+    textAlign: "right",
+    fontVariant: ["tabular-nums"],
+    flexShrink: 0,
+  },
   track: {
     flex: 1,
+    minWidth: 56,
     height: 4,
     borderRadius: radius.pill,
-    backgroundColor: colors.glassDivider,
-    marginHorizontal: spacing.xs,
+    backgroundColor: colors.glassStroke,
+    marginHorizontal: spacing.xxs,
   },
   fill: { position: "absolute", top: 0, bottom: 0, borderRadius: radius.pill, backgroundColor: "rgba(255, 255, 255, 0.88)" },
 });

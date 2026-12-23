@@ -116,7 +116,7 @@ const CurrentWeather = ({ onRefresh, onOpenSearch, onOpenAlert, onOpenPlaces }) 
               {u.tempValue(current.temp) == null ? "—" : `${u.tempValue(current.temp)}°`}
             </AppText>
             {u.tempValue(current.temp) != null ? (
-              <AppText style={styles.tempUnit} maxFontSizeMultiplier={1}>
+              <AppText style={styles.tempUnit} maxFontSizeMultiplier={1} numberOfLines={1} adjustsFontSizeToFit>
                 {u.tempUnitLetter}
               </AppText>
             ) : null}
@@ -192,13 +192,14 @@ const styles = StyleSheet.create({
   dateLine: { ...text.label, fontWeight: "400", color: colors.textSecondary, marginTop: spacing.sm },
   conditions: { flexDirection: "row", alignItems: "flex-start", gap: spacing.md, marginTop: -spacing.xs },
   tempBlock: { flex: 1 },
-  tempRow: { flexDirection: "row", alignItems: "flex-start" },
+  tempRow: { flexDirection: "row", alignItems: "flex-start", flexShrink: 1 },
   temp: { ...text.tempHero, color: colors.textPrimary, flexShrink: 1 },
   tempUnit: {
     ...text.tempMedium,
     color: colors.textPrimary,
     marginTop: spacing.md,
     marginLeft: spacing.xs,
+    flexShrink: 1,
   },
   feels: { ...text.body, color: colors.textSecondary, marginTop: spacing.sm },
   conditionCard: { minWidth: 132, maxWidth: "45%", gap: spacing.sm, padding: spacing.md },
