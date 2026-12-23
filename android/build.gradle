@@ -6,7 +6,10 @@ buildscript {
     mavenCentral()
   }
   dependencies {
-    classpath('com.android.tools.build:gradle')
+    // RN 0.86 pins AGP 8.12.0, whose R8 overflows optimization stats and makes
+    // Play Console show shrinking/optimization as "-". 8.12.3 is the patched
+    // 8.12 release that writes readable r8.json scores.
+    classpath('com.android.tools.build:gradle:8.12.3')
     classpath('com.facebook.react:react-native-gradle-plugin')
     classpath('org.jetbrains.kotlin:kotlin-gradle-plugin')
   }
