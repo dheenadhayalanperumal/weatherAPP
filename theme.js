@@ -23,6 +23,10 @@ export const colors = {
   glassDivider: "rgba(255, 255, 255, 0.12)", //    glass/divider
   // Dark glass for the floating navigation, which overlaps bright photo areas.
   navFill: "rgba(12, 20, 34, 0.72)",
+  dialogFill: "rgba(12, 20, 34, 0.94)",
+  dialogScrim: "rgba(4, 12, 28, 0.62)",
+  dialogDangerFill: "rgba(120, 42, 36, 0.38)",
+  dialogDangerStroke: "rgba(255, 180, 168, 0.42)",
 
   warning: "#FFC861",
   warningFill: "rgba(120, 82, 20, 0.55)",

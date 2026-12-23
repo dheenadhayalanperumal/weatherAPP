@@ -6,6 +6,7 @@ import * as SystemUI from 'expo-system-ui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fetchWeatherForCurrentLocation } from './actions/weatherActions';
 import Home from './component/Home';
+import { DialogProvider } from './component/AppDialog';
 import { colors } from './theme';
 
 export default function App() {
@@ -37,7 +38,9 @@ export default function App() {
         paddingRight: insets.right,
       }}
     >
-      <Home />
+      <DialogProvider>
+        <Home />
+      </DialogProvider>
       {/* Every V2 screen is light-on-photo, so the system icons are always light. */}
       <StatusBar style="light" />
     </View>

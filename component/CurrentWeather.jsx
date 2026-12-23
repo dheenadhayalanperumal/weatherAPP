@@ -1,9 +1,10 @@
 import React from "react";
-import { View, Pressable, ActivityIndicator, StyleSheet, Alert } from "react-native";
+import { View, Pressable, ActivityIndicator, StyleSheet } from "react-native";
 import { useSelector, useDispatch } from "react-redux";
 import AppText from "./AppText";
 import Icon from "./Icon";
 import { GlassCard, GlassIconButton } from "./Glass";
+import { useAppDialog } from "./AppDialog";
 import WeatherIcon from "./WeatherIcon";
 import { useUnits } from "./units";
 import { toggleSavedPlace } from "../reducers/weatherReducer";
@@ -16,7 +17,7 @@ const samePlace = (a, b) => typeof a === "string" && typeof b === "string" && a.
 // "Alert status".
 const MAX_SAVED_PLACES = 10;
 
-const CurrentWeather = ({ onRefresh, onOpenSearch, onOpenAlert }) => {
+const CurrentWeather = ({ onRefresh, onOpenSearch, onOpenAlert, onOpenPlaces }) => {
   const dispatch = useDispatch();
   const data = useSelector((state) => state.weather.data);
   const loading = useSelector((state) => state.weather.loading);
@@ -25,6 +26,7 @@ const CurrentWeather = ({ onRefresh, onOpenSearch, onOpenAlert }) => {
   const dataLabel = useSelector((state) => state.weather.dataLabel);
   const places = useSelector((state) => state.weather.places);
   const u = useUnits();
+  const { showDialog } = useAppDialog();
 
   const current = data?.currentConditions;
   if (!current) return null;
@@ -70,7 +72,19 @@ const CurrentWeather = ({ onRefresh, onOpenSearch, onOpenAlert }) => {
             toggled={saved}
             onPress={() => {
               if (!saved && places.length >= MAX_SAVED_PLACES) {
-                Alert.alert("Your places are full", "Remove a city from Your places to save this one.");
+                showDialog({
+                  title: "Your places are full",
+                  message: "Remove a city from Your places to save this one.",
+                  cancelLabel: "Not now",
+                  options: onOpenPlaces
+                    ? [
+                        {
+                          label: "Manage your places",
+                          onPress: onOpenPlaces,
+                        },
+                      ]
+                    : undefined,
+                });
                 return;
               }
               dispatch(toggleSavedPlace());

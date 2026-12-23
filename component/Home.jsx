@@ -19,6 +19,7 @@ import StateView from "./StateView";
 import SunriseLoader from "./SunriseLoader";
 import BottomNav, { NAV_HEIGHT } from "./BottomNav";
 import { TopFade } from "./Glass";
+import { useAppDialog } from "./AppDialog";
 import { syncWidgetData } from "./widgetBridge";
 import {
   retryLastQuery,
@@ -94,6 +95,7 @@ const TabScreen = ({ active, children }) => {
 const Home = () => {
   const dispatch = useDispatch();
   const insets = useSafeAreaInsets();
+  const { open: dialogOpen } = useAppDialog();
 
   const data = useSelector((state) => state.weather.data);
   const loading = useSelector((state) => state.weather.loading);
@@ -129,6 +131,7 @@ const Home = () => {
   }, []);
   const closeAlert = useCallback(() => setAlertIndex(null), []);
   const showHome = useCallback(() => setTab("home"), []);
+  const showPlaces = useCallback(() => setTab("places"), []);
   const backToLocation = useCallback(() => dispatch(fetchWeatherForCurrentLocation()), [dispatch]);
 
   // Choosing the Home tab always comes back to the user's location.
@@ -178,13 +181,13 @@ const Home = () => {
 
   // Android back on Locations/Settings returns to Home rather than exiting.
   useEffect(() => {
-    if (tab === "home") return undefined;
+    if (tab === "home" || dialogOpen) return undefined;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       setTab("home");
       return true;
     });
     return () => sub.remove();
-  }, [tab]);
+  }, [dialogOpen, tab]);
 
   // `accessibilityLiveRegion` is Android-only; this announces on both.
   // With no forecast the error screen's live region already reads it.
@@ -275,7 +278,12 @@ const Home = () => {
           />
         }
       >
-        <CurrentWeather onRefresh={handleRefresh} onOpenSearch={openSearch} onOpenAlert={setAlertIndex} />
+        <CurrentWeather
+          onRefresh={handleRefresh}
+          onOpenSearch={openSearch}
+          onOpenAlert={setAlertIndex}
+          onOpenPlaces={showPlaces}
+        />
 
         <View style={styles.sections}>
           {!isHere && !showingSaved ? (
@@ -337,7 +345,7 @@ const Home = () => {
   const homeContent = useMemo(
     renderHome,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, error, loading, locating, switching, lastLabel, refreshing, lastUpdated, isHere, showingSaved, lastQueryNull, locationAsk, insets.top, bottomSpace]
+    [data, error, loading, locating, switching, lastLabel, refreshing, lastUpdated, isHere, showingSaved, lastQueryNull, locationAsk, insets.top, bottomSpace, showPlaces]
   );
 
   return (
@@ -359,7 +367,7 @@ const Home = () => {
 
       <TopFade height={insets.top + spacing.lg} />
 
-      <BottomNav tab={tab} onChange={changeTab} bottomInset={insets.bottom} />
+      {dialogOpen ? null : <BottomNav tab={tab} onChange={changeTab} bottomInset={insets.bottom} />}
       </View>
 
       {/* Search is an in-app overlay (avoiding native Modal quirks on some

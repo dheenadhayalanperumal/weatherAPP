@@ -1,5 +1,5 @@
-import React, { useCallback, useRef } from "react";
-import { View, Modal, ScrollView, StyleSheet } from "react-native";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { View, Modal, ScrollView, AccessibilityInfo, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSelector, useDispatch } from "react-redux";
 import AppText from "./AppText";
@@ -20,6 +20,15 @@ const DayDetail = () => {
   const dispatch = useDispatch();
   const insets = useSafeAreaInsets();
   const u = useUnits();
+  const [reduceMotion, setReduceMotion] = useState(false);
+
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then(setReduceMotion)
+      .catch(() => {});
+    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduceMotion);
+    return () => sub.remove();
+  }, []);
 
   const days = useSelector((state) => state.weather.data?.days);
   const index = useSelector((state) => state.weather.selectedDay);
@@ -38,8 +47,22 @@ const DayDetail = () => {
   const region = placeRegion(place);
   const subtitle = [name, region.split(", ").pop()].filter(Boolean).join(" · ");
 
+  useEffect(() => {
+    if (current == null || !day) return undefined;
+    AccessibilityInfo.announceForAccessibility(
+      [formatDayTitle(day.datetime), subtitle].filter(Boolean).join(". ")
+    );
+    return undefined;
+  }, [current, day, subtitle]);
+
   return (
-    <Modal visible={current != null} animationType="slide" onRequestClose={close} statusBarTranslucent>
+    <Modal
+      visible={current != null}
+      animationType={reduceMotion ? "none" : "slide"}
+      onRequestClose={close}
+      statusBarTranslucent
+      navigationBarTranslucent
+    >
       {day ? (
         <View style={styles.screen} accessibilityViewIsModal>
           <SkyBackground icon={day.icon} />

@@ -1,5 +1,5 @@
-import React, { useCallback, useRef } from "react";
-import { View, Modal, ScrollView, Linking, StyleSheet } from "react-native";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { View, Modal, ScrollView, Linking, AccessibilityInfo, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSelector } from "react-redux";
 import AppText from "./AppText";
@@ -22,6 +22,15 @@ const Row = ({ label, value }) => (
 // are left out rather than filled with placeholders.
 const AlertDetail = ({ index, onClose }) => {
   const insets = useSafeAreaInsets();
+  const [reduceMotion, setReduceMotion] = useState(false);
+
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then(setReduceMotion)
+      .catch(() => {});
+    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduceMotion);
+    return () => sub.remove();
+  }, []);
   const alerts = useSelector((state) => state.weather.data?.alerts);
   const tzoffset = useSelector((state) => state.weather.data?.tzoffset);
   const place = useSelector((state) => state.weather.data?.resolvedAddress);
@@ -45,8 +54,22 @@ const AlertDetail = ({ index, onClose }) => {
       ? "Ended"
       : "In effect now";
 
+  useEffect(() => {
+    if (current == null || !alert) return undefined;
+    AccessibilityInfo.announceForAccessibility(
+      [alert.event || alert.headline || "Weather alert", status].filter(Boolean).join(". ")
+    );
+    return undefined;
+  }, [alert, current, status]);
+
   return (
-    <Modal visible={current != null} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal
+      visible={current != null}
+      animationType={reduceMotion ? "none" : "slide"}
+      onRequestClose={onClose}
+      statusBarTranslucent
+      navigationBarTranslucent
+    >
       {alert ? (
         <View style={styles.screen} accessibilityViewIsModal>
           <SkyBackground skyKey="storm" />
@@ -121,5 +144,5 @@ const styles = StyleSheet.create({
   bulletin: { gap: spacing.sm, marginTop: spacing.sm },
   bulletinTitle: { ...text.heading, color: colors.textPrimary },
   body: { ...text.body, color: colors.textPrimary },
-  muted: { ...text.body, color: colors.textSecondary },
+  muted: { ...text.caption, color: colors.textSecondary },
 });

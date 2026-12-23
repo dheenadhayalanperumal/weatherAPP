@@ -9,8 +9,9 @@ import { MAX_FONT_SCALE } from "../theme";
 // pulled apart.
 //
 // Callers can still override the cap per instance if they need to.
-const AppText = ({ maxFontSizeMultiplier = MAX_FONT_SCALE, ...props }) => (
-  <Text maxFontSizeMultiplier={maxFontSizeMultiplier} {...props} />
-);
+const AppText = React.forwardRef(({ maxFontSizeMultiplier = MAX_FONT_SCALE, ...props }, ref) => (
+  <Text ref={ref} maxFontSizeMultiplier={maxFontSizeMultiplier} {...props} />
+));
+AppText.displayName = "AppText";
 
 export default AppText;

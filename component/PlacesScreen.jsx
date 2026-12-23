@@ -1,5 +1,5 @@
 import React, { useCallback } from "react";
-import { View, ScrollView, Pressable, Alert, Image, StyleSheet } from "react-native";
+import { View, ScrollView, Pressable, Image, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDispatch, useSelector } from "react-redux";
 import AppText from "./AppText";
@@ -7,6 +7,7 @@ import Icon from "./Icon";
 import ScreenHeader from "./ScreenHeader";
 import StateView from "./StateView";
 import { GlassIconButton } from "./Glass";
+import { useAppDialog } from "./AppDialog";
 import WeatherIcon from "./WeatherIcon";
 import skyPhotos from "./skyPhotos";
 import { useUnits } from "./units";
@@ -40,40 +41,41 @@ const PlaceCard = ({ place, isCurrent, onOpen, onMore, onRemove }) => {
   const glance = [s.conditions, `H ${u.temp(s.tempmax)} L ${u.temp(s.tempmin)}`].filter(Boolean).join(" · ");
 
   return (
-    <Pressable
-      onPress={onOpen}
-      accessibilityRole="button"
-      accessibilityLabel={`${place.address}, ${u.temp(s.temp)}, ${glance}${isCurrent ? ", showing now" : ""}`}
-      accessibilityHint="Shows this place's weather"
-      accessibilityActions={[{ name: "remove", label: "Remove from your places" }]}
-      onAccessibilityAction={(e) => e.nativeEvent.actionName === "remove" && onRemove()}
-      style={({ pressed }) => [
+    <View
+      style={[
         styles.card,
         {
           backgroundColor: mid,
           experimental_backgroundImage: `linear-gradient(135deg, ${top} 0%, ${mid} 100%)`,
         },
-        pressed && styles.pressed,
       ]}
     >
       {photo ? (
         <Image source={photo} style={StyleSheet.absoluteFill} resizeMode="cover" fadeDuration={0} />
       ) : null}
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { experimental_backgroundImage: CARD_SCRIM }]} />
-      <View style={styles.cardTop}>
-        <View style={styles.cardText}>
-          <AppText style={styles.cardName} numberOfLines={1}>
-            {name}
-          </AppText>
-          <AppText style={styles.cardRegion} numberOfLines={1}>
-            {placeRegion(place.address)}
+      <Pressable
+        onPress={onOpen}
+        accessibilityRole="button"
+        accessibilityLabel={`${place.address}, ${u.temp(s.temp)}, ${glance}${isCurrent ? ", showing now" : ""}`}
+        accessibilityHint="Shows this place's weather. Use the remove action to confirm before deleting."
+        accessibilityActions={[{ name: "remove", label: "Remove from Your places" }]}
+        onAccessibilityAction={(e) => e.nativeEvent.actionName === "remove" && onRemove()}
+        style={({ pressed }) => [styles.cardBody, pressed && styles.pressed]}
+      >
+        <View style={styles.cardTop}>
+          <View style={styles.cardText}>
+            <AppText style={styles.cardName} numberOfLines={1}>
+              {name}
+            </AppText>
+            <AppText style={styles.cardRegion} numberOfLines={1}>
+              {placeRegion(place.address)}
+            </AppText>
+          </View>
+          <AppText style={styles.cardTemp} maxFontSizeMultiplier={1}>
+            {u.temp(s.temp)}
           </AppText>
         </View>
-        <AppText style={styles.cardTemp} maxFontSizeMultiplier={1}>
-          {u.temp(s.temp)}
-        </AppText>
-      </View>
-      <View style={styles.cardBottom}>
         <View style={styles.cardText}>
           <View style={styles.glanceRow}>
             {s.icon ? <WeatherIcon icon={s.icon} style={styles.glanceIcon} /> : null}
@@ -87,16 +89,17 @@ const PlaceCard = ({ place, isCurrent, onOpen, onMore, onRemove }) => {
               .join(" · ")}
           </AppText>
         </View>
-        <Pressable
-          onPress={onMore}
-          accessibilityRole="button"
-          accessibilityLabel={`More options for ${name}`}
-          style={({ pressed }) => [styles.more, pressed && styles.pressed]}
-        >
-          <Icon name="more" size={20} color={colors.textPrimary} />
-        </Pressable>
-      </View>
-    </Pressable>
+      </Pressable>
+      <Pressable
+        onPress={onMore}
+        accessibilityRole="button"
+        accessibilityLabel={`More options for ${name}`}
+        accessibilityHint="Opens options for this place"
+        style={({ pressed }) => [styles.more, pressed && styles.pressed]}
+      >
+        <Icon name="more" size={20} color={colors.textPrimary} />
+      </Pressable>
+    </View>
   );
 };
 
@@ -106,6 +109,7 @@ const PlacesScreen = ({ onOpenSearch, onShowHome, bottomInset }) => {
   const dispatch = useDispatch();
   const places = useSelector((state) => state.weather.places);
   const current = useSelector((state) => state.weather.data?.resolvedAddress);
+  const { showDialog } = useAppDialog();
 
   const open = useCallback(
     (place) => {
@@ -117,11 +121,20 @@ const PlacesScreen = ({ onOpenSearch, onShowHome, bottomInset }) => {
 
   const more = useCallback(
     (place) =>
-      Alert.alert(shortPlace(place.address), placeRegion(place.address) || undefined, [
-        { text: "Cancel", style: "cancel" },
-        { text: "Remove from your places", style: "destructive", onPress: () => dispatch(removePlace(place.address)) },
-      ]),
-    [dispatch]
+      showDialog({
+        title: shortPlace(place.address),
+        message: placeRegion(place.address) || undefined,
+        cancelLabel: "Cancel",
+        options: [
+          {
+            label: "Remove from Your places",
+            destructive: true,
+            hint: "Removes this city from your places",
+            onPress: () => dispatch(removePlace(place.address)),
+          },
+        ],
+      }),
+    [dispatch, showDialog]
   );
 
   const subtitle = `${places.length} of ${MAX_PLACES} cities saved · this session`;
@@ -160,7 +173,7 @@ const PlacesScreen = ({ onOpenSearch, onShowHome, bottomInset }) => {
               isCurrent={typeof current === "string" && current.toLowerCase() === p.address.toLowerCase()}
               onOpen={() => open(p)}
               onMore={() => more(p)}
-              onRemove={() => dispatch(removePlace(p.address))}
+              onRemove={() => more(p)}
             />
           ))}
         </ScrollView>
@@ -193,9 +206,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.glassStroke,
     padding: spacing.lg,
-    gap: spacing.md,
     overflow: "hidden",
   },
+  cardBody: { gap: spacing.md, paddingRight: MIN_TOUCH_TARGET },
   pressed: { opacity: 0.75 },
   cardTop: { flexDirection: "row", alignItems: "flex-start", gap: spacing.md },
   cardText: { flex: 1 },
@@ -208,10 +221,12 @@ const styles = StyleSheet.create({
   glance: { ...text.label, color: colors.textPrimary, flexShrink: 1 },
   meta: { ...text.caption, color: colors.textSecondary, marginTop: spacing.xs },
   more: {
+    position: "absolute",
+    right: spacing.lg - spacing.xs,
+    bottom: spacing.lg - spacing.xs,
     width: MIN_TOUCH_TARGET,
     height: MIN_TOUCH_TARGET,
     borderRadius: MIN_TOUCH_TARGET / 2,
-    margin: -spacing.xs,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: colors.glassFillStrong,

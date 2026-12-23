@@ -1,11 +1,12 @@
 import React, { useCallback } from "react";
-import { View, ScrollView, Pressable, Alert, Linking, StyleSheet } from "react-native";
+import { View, ScrollView, Pressable, Linking, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDispatch } from "react-redux";
 import AppText from "./AppText";
 import Icon from "./Icon";
 import ScreenHeader from "./ScreenHeader";
 import { GlassCard, IconBadge, Divider } from "./Glass";
+import { useAppDialog } from "./AppDialog";
 import { useUnits, TEMP_OPTIONS, WIND_OPTIONS } from "./units";
 import { setUnits } from "../reducers/weatherReducer";
 import { colors, spacing, text } from "../theme";
@@ -28,39 +29,41 @@ const Row = ({ icon, title, value, onPress, hint }) => (
   </Pressable>
 );
 
-// A native chooser stands in for the Figma bottom sheet (S07a): it is fully
-// accessible and keyboard/TalkBack friendly with no extra dependency.
-const choose = (title, options, current, onPick) =>
-  Alert.alert(
-    title,
-    undefined,
-    [
-      // Android shows at most three buttons, so there is no Cancel: tapping
-      // outside dismisses. The current choice is named in words for TalkBack.
-      ...options.map((o) => ({
-        text: o.value === current ? `${o.label} (current)` : o.label,
-        onPress: () => onPick(o.value),
-      })),
-    ],
-    { cancelable: true }
-  );
-
 // Figma "S07 · Settings".
 const SettingsScreen = ({ bottomInset }) => {
   const insets = useSafeAreaInsets();
   const dispatch = useDispatch();
   const { units } = useUnits();
+  const { showDialog } = useAppDialog();
 
   const tempLabel = TEMP_OPTIONS.find((o) => o.value === units.temp)?.label;
   const windLabel = WIND_OPTIONS.find((o) => o.value === units.wind)?.label;
 
   const pickTemp = useCallback(
-    () => choose("Temperature", TEMP_OPTIONS, units.temp, (temp) => dispatch(setUnits({ temp }))),
-    [dispatch, units.temp]
+    () =>
+      showDialog({
+        title: "Temperature unit",
+        cancelLabel: "Close",
+        options: TEMP_OPTIONS.map((option) => ({
+          label: option.label,
+          selected: option.value === units.temp,
+          onPress: () => dispatch(setUnits({ temp: option.value })),
+        })),
+      }),
+    [dispatch, showDialog, units.temp]
   );
   const pickWind = useCallback(
-    () => choose("Wind speed", WIND_OPTIONS, units.wind, (wind) => dispatch(setUnits({ wind }))),
-    [dispatch, units.wind]
+    () =>
+      showDialog({
+        title: "Wind speed unit",
+        cancelLabel: "Close",
+        options: WIND_OPTIONS.map((option) => ({
+          label: option.label,
+          selected: option.value === units.wind,
+          onPress: () => dispatch(setUnits({ wind: option.value })),
+        })),
+      }),
+    [dispatch, showDialog, units.wind]
   );
 
   return (
@@ -71,9 +74,21 @@ const SettingsScreen = ({ bottomInset }) => {
           Preferences
         </AppText>
         <GlassCard style={styles.card}>
-          <Row icon="sun" title="Temperature" value={tempLabel} onPress={pickTemp} />
+          <Row
+            icon="sun"
+            title="Temperature"
+            value={tempLabel}
+            onPress={pickTemp}
+            hint="Opens temperature unit choices"
+          />
           <Divider />
-          <Row icon="wind" title="Wind speed" value={windLabel} onPress={pickWind} />
+          <Row
+            icon="wind"
+            title="Wind speed"
+            value={windLabel}
+            onPress={pickWind}
+            hint="Opens wind speed unit choices"
+          />
         </GlassCard>
         <AppText style={styles.note}>Preferences apply for this session.</AppText>
 
@@ -92,11 +107,13 @@ const SettingsScreen = ({ bottomInset }) => {
             icon="info"
             title="Weather data & attribution"
             value="Forecasts by Visual Crossing"
+            hint="Opens weather data details"
             onPress={() =>
-              Alert.alert(
-                "Weather data",
-                "Forecasts, conditions and official alerts are provided by Visual Crossing. Alerts appear only where the provider carries them."
-              )
+              showDialog({
+                title: "Weather data",
+                message:
+                  "Forecasts, conditions and official alerts are provided by Visual Crossing. Alerts appear only where the provider carries them.",
+              })
             }
           />
           <Divider />
@@ -104,11 +121,12 @@ const SettingsScreen = ({ bottomInset }) => {
             icon="shield"
             title="About True Weather"
             value={`Version ${appConfig.expo.version}`}
+            hint="Opens app details"
             onPress={() =>
-              Alert.alert(
-                "True Weather",
-                `Version ${appConfig.expo.version}. Your location is used only to look up the weather and is never stored or shared.`
-              )
+              showDialog({
+                title: "True Weather",
+                message: `Version ${appConfig.expo.version}. Your location is used only to look up the weather and is never stored or shared.`,
+              })
             }
           />
         </GlassCard>
