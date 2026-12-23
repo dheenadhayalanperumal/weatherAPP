@@ -74,7 +74,7 @@ const DayDetail = () => {
               <GlassCard
                 style={styles.outlook}
                 accessible
-                accessibilityLabel={`${day.conditions}. High ${u.temp(day.tempmax)}, low ${u.temp(day.tempmin)}`}
+                accessibilityLabel={`${day.conditions}. High ${u.tempSpoken(day.tempmax)}, low ${u.tempSpoken(day.tempmin)}`}
               >
                 <View style={styles.outlookHead}>
                   <View style={styles.badge}>

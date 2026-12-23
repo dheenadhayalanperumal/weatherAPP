@@ -31,7 +31,7 @@ const WeeklyData = () => {
 
   return (
     <View style={styles.section}>
-      <SectionHeader title={`${shown.length}-day forecast`} meta="Low – high" />
+      <SectionHeader title={`${shown.length}-day forecast`} meta={`Low – high · ${u.tempUnit}`} />
       <GlassCard style={styles.card}>
         {shown.map((day, index) => {
           const rain = typeof day.precipprob === "number" ? Math.round(day.precipprob) : null;
@@ -42,9 +42,9 @@ const WeeklyData = () => {
               <Pressable
                 onPress={() => openDay(index)}
                 accessibilityRole="button"
-                accessibilityLabel={`${index === 0 ? "Today" : formatDayTitle(day.datetime)}: ${day.conditions ?? ""}, low ${u.temp(
+                accessibilityLabel={`${index === 0 ? "Today" : formatDayTitle(day.datetime)}: ${day.conditions ?? ""}, low ${u.tempSpoken(
                   day.tempmin
-                )}, high ${u.temp(day.tempmax)}${rain != null ? `, ${rain} percent chance of rain` : ""}`}
+                )}, high ${u.tempSpoken(day.tempmax)}${rain != null ? `, ${rain} percent chance of rain` : ""}`}
                 accessibilityHint="Opens the forecast for this day"
                 style={({ pressed }) => [styles.row, pressed && styles.pressed]}
               >
@@ -89,8 +89,8 @@ const styles = StyleSheet.create({
   date: { ...text.caption, fontSize: 11, lineHeight: 14, color: colors.textSecondary },
   icon: { width: 26, height: 26, resizeMode: "contain", marginStart: spacing.md },
   rain: { ...text.caption, color: colors.rain, minWidth: 36, fontVariant: ["tabular-nums"] },
-  low: { ...text.body, color: colors.textSecondary, minWidth: 38, textAlign: "right", fontVariant: ["tabular-nums"] },
-  high: { ...text.numeral, color: colors.textPrimary, minWidth: 40, textAlign: "right", fontVariant: ["tabular-nums"] },
+  low: { ...text.body, color: colors.textSecondary, minWidth: 52, textAlign: "right", fontVariant: ["tabular-nums"] },
+  high: { ...text.numeral, color: colors.textPrimary, minWidth: 54, textAlign: "right", fontVariant: ["tabular-nums"] },
   track: {
     flex: 1,
     height: 4,

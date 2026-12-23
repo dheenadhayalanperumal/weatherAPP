@@ -51,7 +51,7 @@ const hourItem = (h, tz, u, isNow) => ({
   key: `h-${h.datetimeEpoch ?? h.datetime}`,
   time: formatEpochTime(h.datetimeEpoch, tz),
   temp: u.temp(h.temp),
-  tempA11y: u.temp(h.temp),
+  tempA11y: u.tempSpoken(h.temp),
   icon: h.icon,
   precip: h.precipprob,
   isNow,

@@ -109,11 +109,18 @@ const CurrentWeather = ({ onRefresh, onOpenSearch, onOpenAlert, onOpenPlaces }) 
         <View
           style={styles.tempBlock}
           accessible
-          accessibilityLabel={`${u.temp(current.temp)}, feels like ${u.temp(current.feelslike)}`}
+          accessibilityLabel={`${u.tempSpoken(current.temp)}, feels like ${u.tempSpoken(current.feelslike)}`}
         >
-          <AppText style={styles.temp} maxFontSizeMultiplier={1} numberOfLines={1} adjustsFontSizeToFit>
-            {u.temp(current.temp)}
-          </AppText>
+          <View style={styles.tempRow}>
+            <AppText style={styles.temp} maxFontSizeMultiplier={1} numberOfLines={1} adjustsFontSizeToFit>
+              {u.tempValue(current.temp) == null ? "—" : `${u.tempValue(current.temp)}°`}
+            </AppText>
+            {u.tempValue(current.temp) != null ? (
+              <AppText style={styles.tempUnit} maxFontSizeMultiplier={1}>
+                {u.tempUnitLetter}
+              </AppText>
+            ) : null}
+          </View>
           <AppText style={styles.feels}>Feels like {u.temp(current.feelslike)}</AppText>
         </View>
 
@@ -121,7 +128,7 @@ const CurrentWeather = ({ onRefresh, onOpenSearch, onOpenAlert, onOpenPlaces }) 
           style={styles.conditionCard}
           accessible
           accessibilityLabel={`${current.conditions}${
-            today ? `, high ${u.temp(today.tempmax)}, low ${u.temp(today.tempmin)}` : ""
+            today ? `, high ${u.tempSpoken(today.tempmax)}, low ${u.tempSpoken(today.tempmin)}` : ""
           }`}
         >
           <WeatherIcon icon={current.icon} style={styles.conditionIcon} />
@@ -185,7 +192,14 @@ const styles = StyleSheet.create({
   dateLine: { ...text.label, fontWeight: "400", color: colors.textSecondary, marginTop: spacing.sm },
   conditions: { flexDirection: "row", alignItems: "flex-start", gap: spacing.md, marginTop: -spacing.xs },
   tempBlock: { flex: 1 },
-  temp: { ...text.tempHero, color: colors.textPrimary },
+  tempRow: { flexDirection: "row", alignItems: "flex-start" },
+  temp: { ...text.tempHero, color: colors.textPrimary, flexShrink: 1 },
+  tempUnit: {
+    ...text.tempMedium,
+    color: colors.textPrimary,
+    marginTop: spacing.md,
+    marginLeft: spacing.xs,
+  },
   feels: { ...text.body, color: colors.textSecondary, marginTop: spacing.sm },
   conditionCard: { minWidth: 132, maxWidth: "45%", gap: spacing.sm, padding: spacing.md },
   conditionIcon: { width: 28, height: 28, resizeMode: "contain" },

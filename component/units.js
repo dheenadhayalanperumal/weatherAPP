@@ -22,14 +22,22 @@ export const useUnits = () => {
   const units = useSelector((state) => state.weather.units);
   return useMemo(() => {
     const wind = WIND[units.wind] ?? WIND.kmh;
+    const tempUnitLetter = units.temp === "F" ? "F" : "C";
+    const tempUnitLabel = units.temp === "F" ? "Fahrenheit" : "Celsius";
     const tempValue = (c) => (typeof c === "number" ? Math.round(units.temp === "F" ? toF(c) : c) : null);
     return {
       units,
-      tempUnitLabel: units.temp === "F" ? "Fahrenheit" : "Celsius",
-      // "28°" — the degree sign alone, as in the Figma screens.
+      tempUnitLabel,
+      tempUnitLetter,
+      tempUnit: `°${tempUnitLetter}`,
+      // "28°C" / "82°F" so the home reading names the chosen unit.
       temp: (c) => {
         const v = tempValue(c);
-        return v == null ? "—" : `${v}°`;
+        return v == null ? "—" : `${v}°${tempUnitLetter}`;
+      },
+      tempSpoken: (c) => {
+        const v = tempValue(c);
+        return v == null ? "unavailable" : `${v} degrees ${tempUnitLabel}`;
       },
       tempValue,
       windUnit: wind.label,

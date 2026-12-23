@@ -57,7 +57,7 @@ const PlaceCard = ({ place, isCurrent, onOpen, onMore, onRemove }) => {
       <Pressable
         onPress={onOpen}
         accessibilityRole="button"
-        accessibilityLabel={`${place.address}, ${u.temp(s.temp)}, ${glance}${isCurrent ? ", showing now" : ""}`}
+        accessibilityLabel={`${place.address}, ${u.tempSpoken(s.temp)}, ${glance}${isCurrent ? ", showing now" : ""}`}
         accessibilityHint="Shows this place's weather. Use the remove action to confirm before deleting."
         accessibilityActions={[{ name: "remove", label: "Remove from Your places" }]}
         onAccessibilityAction={(e) => e.nativeEvent.actionName === "remove" && onRemove()}

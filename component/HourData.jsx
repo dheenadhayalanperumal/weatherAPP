@@ -43,7 +43,7 @@ export default React.memo(HourData);
 
 const styles = StyleSheet.create({
   pill: {
-    width: 64,
+    width: 72,
     minHeight: 132,
     borderRadius: radius.xl,
     alignItems: "center",
