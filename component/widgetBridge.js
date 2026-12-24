@@ -60,8 +60,9 @@ const toF = (c) => (c * 9) / 5 + 32;
 
 export const formatWidgetTemp = (celsius, tempUnit = "C") => {
   if (typeof celsius !== "number" || Number.isNaN(celsius)) return "—";
-  const value = tempUnit === "F" ? toF(celsius) : celsius;
-  return `${Math.round(value)}°`;
+  const unit = tempUnit === "F" ? "F" : "C";
+  const value = unit === "F" ? toF(celsius) : celsius;
+  return `${Math.round(value)}°${unit}`;
 };
 
 const formatPrecip = (prob) =>

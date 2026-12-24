@@ -4,16 +4,18 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
-import java.util.concurrent.Executors
 
 class WeatherWidgetModule(reactContext: ReactApplicationContext) :
     ReactContextBaseJavaModule(reactContext) {
 
-    private val executor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun getName(): String = "WeatherWidgetModule"
 
@@ -26,11 +28,13 @@ class WeatherWidgetModule(reactContext: ReactApplicationContext) :
         )
         prefs.edit().putString(WeatherWidgetRenderer.KEY_PAYLOAD, json).apply()
 
-        executor.execute {
+        // RemoteViews updates are more reliable on the main thread, especially
+        // on MIUI launchers that keep showing the initial placeholder layout.
+        mainHandler.post {
             try {
                 WeatherWidgetRenderer.updateAll(context, json)
-            } catch (_: Exception) {
-                // Keep bridge resilient if launcher binder temporarily rejects an update.
+            } catch (e: Exception) {
+                Log.e("WeatherWidget", "updateAll failed", e)
             }
         }
     }

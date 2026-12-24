@@ -6,19 +6,17 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
+import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
 import com.dheena007.weatherapp.MainActivity
 import com.dheena007.weatherapp.R
 import org.json.JSONObject
-import kotlin.math.max
 
 object WeatherWidgetRenderer {
     const val PREFS_NAME = "weather_widget_prefs"
@@ -26,7 +24,6 @@ object WeatherWidgetRenderer {
 
     private const val COLOR_WHITE = 0xFFFFFFFF.toInt()
     private const val COLOR_SECONDARY = 0xDBFFFFFF.toInt()
-    private const val COLOR_BORDER = 0x30FFFFFF
     private const val COLOR_BAR_TRACK = 0x2EFFFFFF
     private const val COLOR_BAR_START = 0xFF69D6FF.toInt()
     private const val COLOR_BAR_END = 0xFFFFD985.toInt()
@@ -133,66 +130,88 @@ object WeatherWidgetRenderer {
 
         val ids2x2 = manager.getAppWidgetIds(ComponentName(context, WeatherWidget2x2Provider::class.java))
         for (id in ids2x2) {
-            render2x2(context, manager, id, payload)
+            renderSafely("2x2", id) { render2x2(context, manager, id, payload) }
         }
 
         val ids4x1 = manager.getAppWidgetIds(ComponentName(context, WeatherWidget4x1Provider::class.java))
         for (id in ids4x1) {
-            render4x1(context, manager, id, payload, width = 560, height = 120)
+            renderSafely("4x1", id) { render4x1(context, manager, id, payload, width = 560, height = 120) }
         }
 
         val ids5x1 = manager.getAppWidgetIds(ComponentName(context, WeatherWidget5x1Provider::class.java))
         for (id in ids5x1) {
-            render4x1(context, manager, id, payload, width = 620, height = 110)
+            renderSafely("5x1", id) { render4x1(context, manager, id, payload, width = 620, height = 110) }
         }
 
         val ids4x2 = manager.getAppWidgetIds(ComponentName(context, WeatherWidget4x2Provider::class.java))
         for (id in ids4x2) {
-            render4x2(context, manager, id, payload, width = 520, height = 248)
+            renderSafely("4x2", id) { render4x2(context, manager, id, payload, width = 520, height = 248) }
         }
 
         val ids5x2 = manager.getAppWidgetIds(ComponentName(context, WeatherWidget5x2Provider::class.java))
         for (id in ids5x2) {
-            render4x2(context, manager, id, payload, width = 600, height = 236)
+            renderSafely("5x2", id) { render4x2(context, manager, id, payload, width = 600, height = 236) }
         }
 
         val ids4x4 = manager.getAppWidgetIds(ComponentName(context, WeatherWidget4x4Provider::class.java))
         for (id in ids4x4) {
-            render4x4(context, manager, id, payload, width = 420, height = 420)
+            renderSafely("4x4", id) { render4x4(context, manager, id, payload, width = 420, height = 420) }
         }
 
         val ids5x4 = manager.getAppWidgetIds(ComponentName(context, WeatherWidget5x4Provider::class.java))
         for (id in ids5x4) {
-            render4x4(context, manager, id, payload, width = 480, height = 396)
+            renderSafely("5x4", id) { render4x4(context, manager, id, payload, width = 480, height = 396) }
+        }
+    }
+
+    private fun renderSafely(kind: String, appWidgetId: Int, block: () -> Unit) {
+        try {
+            block()
+        } catch (e: Exception) {
+            Log.e("WeatherWidget", "render $kind id=$appWidgetId failed", e)
         }
     }
 
     fun updateWidget2x2(context: Context, manager: AppWidgetManager, appWidgetId: Int) {
-        render2x2(context, manager, appWidgetId, parsePayload(readStoredJson(context)))
+        renderSafely("2x2", appWidgetId) {
+            render2x2(context, manager, appWidgetId, parsePayload(readStoredJson(context)))
+        }
     }
 
     fun updateWidget4x1(context: Context, manager: AppWidgetManager, appWidgetId: Int) {
-        render4x1(context, manager, appWidgetId, parsePayload(readStoredJson(context)), width = 560, height = 120)
+        renderSafely("4x1", appWidgetId) {
+            render4x1(context, manager, appWidgetId, parsePayload(readStoredJson(context)), width = 560, height = 120)
+        }
     }
 
     fun updateWidget5x1(context: Context, manager: AppWidgetManager, appWidgetId: Int) {
-        render4x1(context, manager, appWidgetId, parsePayload(readStoredJson(context)), width = 620, height = 110)
+        renderSafely("5x1", appWidgetId) {
+            render4x1(context, manager, appWidgetId, parsePayload(readStoredJson(context)), width = 620, height = 110)
+        }
     }
 
     fun updateWidget4x2(context: Context, manager: AppWidgetManager, appWidgetId: Int) {
-        render4x2(context, manager, appWidgetId, parsePayload(readStoredJson(context)), width = 520, height = 248)
+        renderSafely("4x2", appWidgetId) {
+            render4x2(context, manager, appWidgetId, parsePayload(readStoredJson(context)), width = 520, height = 248)
+        }
     }
 
     fun updateWidget5x2(context: Context, manager: AppWidgetManager, appWidgetId: Int) {
-        render4x2(context, manager, appWidgetId, parsePayload(readStoredJson(context)), width = 600, height = 236)
+        renderSafely("5x2", appWidgetId) {
+            render4x2(context, manager, appWidgetId, parsePayload(readStoredJson(context)), width = 600, height = 236)
+        }
     }
 
     fun updateWidget4x4(context: Context, manager: AppWidgetManager, appWidgetId: Int) {
-        render4x4(context, manager, appWidgetId, parsePayload(readStoredJson(context)), width = 420, height = 420)
+        renderSafely("4x4", appWidgetId) {
+            render4x4(context, manager, appWidgetId, parsePayload(readStoredJson(context)), width = 420, height = 420)
+        }
     }
 
     fun updateWidget5x4(context: Context, manager: AppWidgetManager, appWidgetId: Int) {
-        render4x4(context, manager, appWidgetId, parsePayload(readStoredJson(context)), width = 480, height = 396)
+        renderSafely("5x4", appWidgetId) {
+            render4x4(context, manager, appWidgetId, parsePayload(readStoredJson(context)), width = 480, height = 396)
+        }
     }
 
     private fun render2x2(
@@ -202,16 +221,7 @@ object WeatherWidgetRenderer {
         payload: WidgetPayload
     ) {
         val views = RemoteViews(context.packageName, R.layout.widget_2x2)
-        val bg = createBackgroundBitmap(
-            context = context,
-            skyKey = payload.skyKey,
-            width = 280,
-            height = 280,
-            cornerRadius = 280f * (30f / 166f),
-            borderWidth = max(1.5f, 280f * (1f / 166f)),
-            isCompact4x1 = false
-        )
-        views.setImageViewBitmap(R.id.widget_bg, bg)
+        views.setImageViewResource(R.id.widget_bg, resolveSkyRes(payload.skyKey))
         bindCommonHeader(views, payload)
         bindHiLow(views, payload, R.id.widget_hilow_row)
         views.setOnClickPendingIntent(R.id.widget_root, createLaunchIntent(context, 1022))
@@ -227,16 +237,7 @@ object WeatherWidgetRenderer {
         height: Int = 120
     ) {
         val views = RemoteViews(context.packageName, R.layout.widget_4x1)
-        val bg = createBackgroundBitmap(
-            context = context,
-            skyKey = payload.skyKey,
-            width = width,
-            height = height,
-            cornerRadius = height.toFloat() * (28f / 74f),
-            borderWidth = max(1.5f, height.toFloat() * (1f / 74f)),
-            isCompact4x1 = true
-        )
-        views.setImageViewBitmap(R.id.widget_bg, bg)
+        views.setImageViewResource(R.id.widget_bg, resolveSkyRes(payload.skyKey))
         bindCommonHeader(views, payload)
         bindHiLow(views, payload, R.id.widget_hilow_col)
         views.setOnClickPendingIntent(R.id.widget_root, createLaunchIntent(context, 1041 + width))
@@ -252,16 +253,7 @@ object WeatherWidgetRenderer {
         height: Int = 248
     ) {
         val views = RemoteViews(context.packageName, R.layout.widget_4x2)
-        val bg = createBackgroundBitmap(
-            context = context,
-            skyKey = payload.skyKey,
-            width = width,
-            height = height,
-            cornerRadius = height.toFloat() * (30f / 166f),
-            borderWidth = max(1.5f, height.toFloat() * (1f / 166f)),
-            isCompact4x1 = false
-        )
-        views.setImageViewBitmap(R.id.widget_bg, bg)
+        views.setImageViewResource(R.id.widget_bg, resolveSkyRes(payload.skyKey))
         bindCommonHeader(views, payload)
         bindHourlyStrip(views, payload.hours, includePrecip = false)
         views.setOnClickPendingIntent(R.id.widget_root, createLaunchIntent(context, 1042 + width))
@@ -277,16 +269,7 @@ object WeatherWidgetRenderer {
         height: Int = 420
     ) {
         val views = RemoteViews(context.packageName, R.layout.widget_4x4)
-        val bg = createBackgroundBitmap(
-            context = context,
-            skyKey = payload.skyKey,
-            width = width,
-            height = height,
-            cornerRadius = height.toFloat() * (30f / 348f),
-            borderWidth = max(1.5f, height.toFloat() * (1f / 348f)),
-            isCompact4x1 = false
-        )
-        views.setImageViewBitmap(R.id.widget_bg, bg)
+        views.setImageViewResource(R.id.widget_bg, resolveSkyRes(payload.skyKey))
         bindCommonHeader(views, payload)
         bindHiLow(views, payload, R.id.widget_hilow_row)
 
@@ -420,145 +403,6 @@ object WeatherWidgetRenderer {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-    }
-
-    private fun createBackgroundBitmap(
-        context: Context,
-        skyKey: String,
-        width: Int,
-        height: Int,
-        cornerRadius: Float,
-        borderWidth: Float,
-        isCompact4x1: Boolean
-    ): Bitmap {
-        val composed = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val composedCanvas = Canvas(composed)
-
-        val options = BitmapFactory.Options().apply { inScaled = false }
-        val raw = BitmapFactory.decodeResource(context.resources, resolveSkyRes(skyKey), options)
-        if (raw != null) {
-            val scale = max(width.toFloat() / raw.width, height.toFloat() / raw.height)
-            val scaledW = raw.width * scale
-            val scaledH = raw.height * scale
-            val left = (width - scaledW) / 2f
-            val top = (height - scaledH) / 2f
-            val dst = RectF(left, top, left + scaledW, top + scaledH)
-            val imgPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            composedCanvas.drawBitmap(raw, null, dst, imgPaint)
-            raw.recycle()
-        } else {
-            composedCanvas.drawColor(0xFF101F34.toInt())
-        }
-
-        drawSkyScrims(composedCanvas, width.toFloat(), height.toFloat(), skyKey, isCompact4x1)
-
-        val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val outCanvas = Canvas(output)
-        val rect = RectF(0f, 0f, width.toFloat(), height.toFloat())
-        val shaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = BitmapShader(composed, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-        }
-        outCanvas.drawRoundRect(rect, cornerRadius, cornerRadius, shaderPaint)
-        composed.recycle()
-
-        val inset = borderWidth / 2f
-        val borderRect = RectF(inset, inset, width - inset, height - inset)
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = borderWidth
-            color = COLOR_BORDER
-        }
-        val borderRadius = max(0f, cornerRadius - inset)
-        outCanvas.drawRoundRect(borderRect, borderRadius, borderRadius, borderPaint)
-
-        return output
-    }
-
-    private fun drawSkyScrims(
-        canvas: Canvas,
-        width: Float,
-        height: Float,
-        skyKey: String,
-        isCompact4x1: Boolean
-    ) {
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val stops = floatArrayOf(0f, 0.5f, 1f)
-
-        val key = skyKey.lowercase()
-        val isDay = key == "clearday" || key == "clear_day" ||
-            key == "partly" || key == "partlycloudy" || key == "partly_cloudy" ||
-            key == "neutralday" || key == "neutral_day"
-        val isNight = key == "clearnight" || key == "clear_night" ||
-            key == "cloudynight" || key == "cloudy_night" ||
-            key == "neutralnight" || key == "neutral_night"
-
-        if (isDay) {
-            paint.shader = LinearGradient(
-                0f, 0f, 0f, height,
-                intArrayOf(0x8C06295B.toInt(), 0x2B06295B, 0x0A06295B),
-                stops, Shader.TileMode.CLAMP
-            )
-            canvas.drawRect(0f, 0f, width, height, paint)
-
-            paint.shader = LinearGradient(
-                0f, 0f, 0f, height,
-                intArrayOf(0x3D06295B, 0x0A06295B, 0xB806295B.toInt()),
-                stops, Shader.TileMode.CLAMP
-            )
-            canvas.drawRect(0f, 0f, width, height, paint)
-
-            val washBottom = if (isCompact4x1) 0x3D052959 else 0x85052959.toInt()
-            paint.shader = LinearGradient(
-                0f, 0f, 0f, height,
-                intArrayOf(0x0A052959, 0x1A052959, washBottom),
-                stops, Shader.TileMode.CLAMP
-            )
-            canvas.drawRect(0f, 0f, width, height, paint)
-        } else if (isNight) {
-            paint.shader = LinearGradient(
-                0f, 0f, 0f, height,
-                intArrayOf(0x8C050D2C.toInt(), 0x2B050D2C, 0x0A050D2C),
-                stops, Shader.TileMode.CLAMP
-            )
-            canvas.drawRect(0f, 0f, width, height, paint)
-
-            paint.shader = LinearGradient(
-                0f, 0f, 0f, height,
-                intArrayOf(0x3D050D2C, 0x0A050D2C, 0xB8050D2C.toInt()),
-                stops, Shader.TileMode.CLAMP
-            )
-            canvas.drawRect(0f, 0f, width, height, paint)
-
-            val washBottom = if (isCompact4x1) 0x3D050D2C else 0x85050D2C.toInt()
-            paint.shader = LinearGradient(
-                0f, 0f, 0f, height,
-                intArrayOf(0x0A050D2C, 0x1A050D2C, washBottom),
-                stops, Shader.TileMode.CLAMP
-            )
-            canvas.drawRect(0f, 0f, width, height, paint)
-        } else {
-            paint.shader = LinearGradient(
-                0f, 0f, 0f, height,
-                intArrayOf(0x8C0B203A.toInt(), 0x2B0B203A, 0x0A0B203A),
-                stops, Shader.TileMode.CLAMP
-            )
-            canvas.drawRect(0f, 0f, width, height, paint)
-
-            val darkBottom = if (isCompact4x1) 0x6B0B203A else 0xB80B203A.toInt()
-            paint.shader = LinearGradient(
-                0f, 0f, 0f, height,
-                intArrayOf(0x3D0B203A, 0x0A0B203A, darkBottom),
-                stops, Shader.TileMode.CLAMP
-            )
-            canvas.drawRect(0f, 0f, width, height, paint)
-
-            paint.shader = LinearGradient(
-                0f, 0f, 0f, height,
-                intArrayOf(0x12071B35, 0x2E071B35, 0x61071B35),
-                stops, Shader.TileMode.CLAMP
-            )
-            canvas.drawRect(0f, 0f, width, height, paint)
-        }
     }
 
     private fun createRangeBarBitmap(barStart: Float, barEnd: Float): Bitmap {
