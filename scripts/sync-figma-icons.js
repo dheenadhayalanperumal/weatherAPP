@@ -1,5 +1,8 @@
 #!/usr/bin/env node
 // Imports the Figma icon set ("03 · Components" → "Icon / …") into the app.
+// Home and the nav bar on "09 · V2 Polished screens" use V2 / Refresh and
+// V2 / Settings instead of the older V1 glyphs. Keep those two PNGs as the V2
+// artwork; a V1 export of Icon / refresh or Icon / settings would overwrite them.
 //
 //   npm run icons -- <folder or zip-extracted folder from Figma's Export>
 //

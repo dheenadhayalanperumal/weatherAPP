@@ -36,6 +36,7 @@ const FIGMA_ICONS = {
   shield: require("../assets/icons/shield.png"),
   clock: require("../assets/icons/clock.png"),
   bookmark: require("../assets/icons/bookmark.png"),
+  search: require("../assets/icons/search.png"),
 };
 
 export default FIGMA_ICONS;
